@@ -1,12 +1,33 @@
 # Meme Finder — Development Roadmap
 
-Last updated: 25 November 2026
+Last updated: 2 December 2026
 
-## Current V2.2 checkpoint and next work
+## Current checkpoint and next milestone — 2 December 2026
+
+Explainer V2.2 merged into `main` through PR #30; test isolation and creator
+timeout fixes merged through PR #31. Migration to `D:\Projects\meme-finder`
+and recreation of the Python 3.13 virtual environment succeeded. Reported full
+regression results: 602 tests and 1,435 subtests passed. Test-generated images
+now use temporary directories, protecting actual `data/imported_images` files.
+These are recorded results, not a fresh regression run for this documentation update.
+
+**Next: Hybrid AI Explainer** — evaluate lightweight local Ollama models and
+optional cloud multimodal APIs while retaining offline OCR, identification,
+search and graceful fallback. The architecture is planned, not implemented.
+Evaluate quality and resource use on Intel i5-11300H, 8 GB RAM and Intel Iris Xe
+graphics; store future AI models on D drive. Model suitability is unverified.
+Cloud content transfer remains subject to explicit user consent. Full chatbot
+and memory design remain separate work.
+
+Search V4 remains complete; its existing benchmark results and historical
+milestones below are preserved. This checkpoint supersedes older V2.2 NEXT,
+branch and relocation statements.
+
+## Historical V2.2 checkpoint and next work — 25 November 2026
 
 The historical V2.1 and October milestones below are preserved. Their 38/41
 coverage, former branch and V2.2 NEXT labels are superseded by this checkpoint.
-Current branch: `feature/explainer-v2-2`.
+Branch at this checkpoint: `feature/explainer-v2-2`.
 
 V2.2 reference indexing, validated downloads, exact/reliable identification,
 OCR caption filtering with raw transcript preservation, and stale-session refresh
@@ -22,7 +43,8 @@ and search; evaluate lightweight local AI through Ollama; add optional cloud
 multimodal providers only with explicit user consent. Use a provider-independent
 interface and graceful fallback, with no mandatory cloud dependency. Evaluate
 quality and resource use on 8 GB RAM, Intel i5-11300H and Iris Xe graphics before
-selecting a model. Disk D relocation is planned, not completed. Provider integration
+selecting a model. Disk D relocation was planned at that checkpoint and completed
+by 2 December. Provider integration
 and hardware suitability are not yet verified. Full chatbot/memory design remains
 a separate scope. See [the architecture plan](explainer.md#planned-hybrid-architecture).
 
@@ -263,7 +285,7 @@ Post-merge checkpoint (2 October 2026, PR #27 merged to main): the frozen offlin
 Noise@3 0%. The final full pytest suite passed: 555 tests, 1,396 subtests.
 Search V4 is complete. These measurements cover the curated lexical/finished
 fixture profile; broader hybrid-search quality remains outside this benchmark.
-The current priority is Local Meme Explainer V2.2 reference coverage recovery.
+At that checkpoint, the priority was Local Meme Explainer V2.2 reference coverage recovery.
 
 ---
 
@@ -377,7 +399,8 @@ Before implementation, define:
    - V4.6 COMPLETE
    - V4.7 COMPLETE
    - V4.8 COMPLETE
-4. Local Meme Explainer V2.2: full reference coverage and real-app recognition verification — NEXT
+4. Explainer V2.2 — MERGED through PR #30; test isolation and creator timeout fixes — MERGED through PR #31
+   - Hybrid AI Explainer: lightweight local Ollama models and optional cloud multimodal APIs — NEXT (planned)
 5. Finalize documentation / handoff
 6. Creator 2.0
 7. GIF + Sticker Finder

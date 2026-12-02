@@ -1,10 +1,32 @@
 # Meme Finder — Project Status
 
-Last updated: 25 November 2026
+Last updated: 2 December 2026
 
-## Current V2.2 checkpoint
+## Current project checkpoint — 2 December 2026
 
-Current branch: `feature/explainer-v2-2`. The sections dated 3 October below are
+- Explainer V2.2 merged into `main` through PR #30.
+- Test isolation and creator timeout fixes merged through PR #31.
+- Migration to `D:\Projects\meme-finder` completed successfully; the Python 3.13
+  virtual environment was recreated successfully.
+- Reported full regression: **602 tests and 1,435 subtests passed**. These are
+  recorded checkpoint results, not rerun for this documentation update.
+- Test-generated images are isolated in temporary directories; tests do not
+  create, overwrite or delete files in the actual `data/imported_images` directory.
+- Next milestone: **Hybrid AI Explainer**, evaluating lightweight local Ollama
+  models and optional cloud multimodal APIs. The hybrid architecture is planned,
+  not implemented.
+- Hardware constraints: Intel i5-11300H, 8 GB RAM, Intel Iris Xe graphics.
+  Store future AI models on D drive; model suitability remains unverified.
+
+Search V4 benchmark results remain 34/34, Top-1 and Top-3 100%, abstention 100%,
+Noise@3 0%, within the documented offline profile. Historical milestones and
+benchmark results below are preserved. This checkpoint supersedes their former
+branch, relocation and next-task statements. See
+[the architecture plan](explainer.md#planned-hybrid-architecture).
+
+## Historical V2.2 checkpoint — 25 November 2026
+
+Branch at this checkpoint: `feature/explainer-v2-2`. The sections dated 3 October below are
 historical milestones, including the former branch, 38/41 coverage and next-task
 list. This checkpoint supersedes those current-state claims.
 
@@ -27,7 +49,8 @@ evaluate lightweight local AI through Ollama and optional cloud multimodal APIs
 with explicit user consent. Use a provider-independent interface and graceful
 fallback with no mandatory cloud dependency. These integrations are planned.
 Target hardware is 8 GB RAM, Intel i5-11300H and Iris Xe graphics; model suitability
-is unverified. Relocation to Disk D is planned and has not been completed.
+is unverified. At that checkpoint, relocation to Disk D was still planned;
+it was completed by 2 December as recorded above.
 See [the explainer architecture](explainer.md#planned-hybrid-architecture).
 
 This file is the source of truth for the current development checkpoint.

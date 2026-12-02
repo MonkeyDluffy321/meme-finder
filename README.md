@@ -1,8 +1,25 @@
 # Meme Finder
 
-## Current V2.2 checkpoint — 25 November 2026
+## Current project checkpoint — 2 December 2026
 
-The current branch is `feature/explainer-v2-2`. Reported local verification reached
+Explainer V2.2 merged into `main` through PR #30. Test isolation and creator
+timeout fixes merged through PR #31. The project migrated successfully to
+`D:\Projects\meme-finder`, and its Python 3.13 virtual environment was recreated
+successfully. Reported full regression results: **602 tests and 1,435 subtests
+passed**. Test-generated images are now isolated in temporary directories;
+tests do not create, overwrite or delete actual `data/imported_images` files.
+These are recorded checkpoint results, not fresh runs for this documentation update.
+
+The next milestone is **Hybrid AI Explainer**, using lightweight local Ollama
+models and optional cloud multimodal APIs. This architecture is planned, not
+implemented. Evaluate models within the Intel i5-11300H, 8 GB RAM and Intel Iris Xe
+graphics constraints; store future AI models on D drive. See
+[Project Status](docs/PROJECT_STATUS.md) and the
+[architecture plan](docs/explainer.md#planned-hybrid-architecture).
+
+## Historical V2.2 checkpoint — 25 November 2026
+
+At this checkpoint, the branch was `feature/explainer-v2-2`. Reported local verification reached
 41/41 references, with 602 regression tests and 1,435 subtests passed. Search V4
 retained 34/34, Top-1 and Top-3 100%, abstention 100%, Noise@3 0%, within its
 documented offline benchmark profile. These are prior session results, not fresh
@@ -141,8 +158,9 @@ The external Gemini explainer was removed. The **local Meme Explainer foundation
 explains finished memes using corrected captions first, then effective OCR captions,
 optional reliable template metadata and finished-meme supporting evidence to give grounded,
 rule-based answers without external AI APIs, keys or network model calls.
-On `feature/local-meme-explainer`, the next priority is restoring full template
-reference coverage and manually verifying recognition in the real app.
+The historical `feature/local-meme-explainer` reference-recovery work reached
+41/41 references in V2.2, now merged through PR #30. The next milestone is the
+planned Hybrid AI Explainer described above.
 The full chatbot is a separate later design discussion. Local OCR, upload
 normalization, template identification, metadata and related meme retrieval remain
 available. Existing template search, accounts, libraries and the creator/editor

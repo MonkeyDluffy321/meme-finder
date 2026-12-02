@@ -2,7 +2,7 @@
 
 ## Search Engine V4 current architecture
 
-Last updated: 3 October 2026
+Last updated: 2 December 2026
 
 Search Engine V4 extends the existing template-search system so Meme Finder can
 search two distinct content types:
@@ -12,8 +12,11 @@ search two distinct content types:
 
 The two datasets and ranking systems remain separate.
 
-V4.1–V4.8 are complete; Search V4 is complete. The current priority is Local Meme Explainer V2.2
-reference coverage recovery. See [Project Status](PROJECT_STATUS.md) and the [Roadmap](ROADMAP.md)
+V4.1–V4.8 are complete; Search V4 is complete. At the 2 December checkpoint,
+Explainer V2.2 is merged through PR #30 and test isolation and creator timeout fixes
+through PR #31. The next milestone is the planned Hybrid AI Explainer; it is not
+implemented. Existing Search V4 benchmark results below are preserved.
+See [Project Status](PROJECT_STATUS.md) and the [Roadmap](ROADMAP.md)
 for the current checkpoint and agreed development order.
 
 ```text

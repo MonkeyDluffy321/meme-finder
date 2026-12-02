@@ -1,10 +1,27 @@
 # Meme Finder — Local Meme Explainer
 
-Last updated: 25 November 2026
+Last updated: 2 December 2026
+
+## Project checkpoint — 2 December 2026
+
+Explainer V2.2 merged into `main` through PR #30. Test isolation and creator
+timeout fixes merged through PR #31. Migration to `D:\Projects\meme-finder`
+completed successfully, with the Python 3.13 virtual environment recreated.
+Reported full regression results: 602 tests and 1,435 subtests passed; these
+were not rerun for this documentation update. Test-generated images now live
+in temporary directories, protecting actual `data/imported_images` files from
+test creation, overwrites and deletion.
+
+The next milestone is **Hybrid AI Explainer**. Lightweight local Ollama models
+and optional cloud multimodal APIs remain planned, not implemented. The design
+and hardware constraints are recorded below. Historical milestones and Search V4
+benchmark results are preserved; this checkpoint supersedes former branch and
+relocation statements.
 
 ## V2.2 checkpoint
 
-Current branch: `feature/explainer-v2-2`. This section supersedes the historical
+The 25 November checkpoint was on `feature/explainer-v2-2`, since merged through
+PR #30. This section supersedes the historical
 V2.1 partial-coverage, former-branch and next-milestone statements below.
 
 Implemented behavior:
@@ -53,9 +70,10 @@ The existing generic provider/result interface is a starting point. Ollama and
 cloud integrations are not implemented by this checkpoint. Define evidence,
 correction precedence, uncertainty, consent and failure contracts before integration.
 Evaluate the NPC failure alongside recognized, unknown, captionless and ambiguous
-inputs. Target hardware is 8 GB RAM, Intel i5-11300H and Iris Xe graphics; model
-selection, resource use and performance remain unverified. Relocation to Disk D
-is planned and has not been completed. Full chatbot memory remains separate work.
+inputs. Target hardware is 8 GB RAM, Intel i5-11300H and Intel Iris Xe graphics;
+model selection, resource use and performance remain unverified. The project
+migration to `D:\Projects\meme-finder` is complete. Store future AI models on
+D drive. Full chatbot memory remains separate work.
 
 This document describes the current local Meme Explainer foundation.
 
