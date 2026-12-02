@@ -2,7 +2,39 @@
 
 Last updated: 2 December 2026
 
-## Project checkpoint — 2 December 2026
+## Hybrid AI Explainer V3 checkpoint — 2 December 2026
+
+Branch: `feature/hybrid-ai-explainer-v3`. Standalone benchmarking used Ollama
+**0.40.19** from `D:\AI\Ollama`, with model storage at `D:\AI\Models`.
+The model was `qwen3-vl:2b-instruct` (approximately 1.9 GB), running CPU inference
+on an Intel i5-11300H with 8 GB RAM.
+
+| Benchmark | Time | Observed result |
+| --- | --- | --- |
+| Basic text inference | 6.34 seconds | Successful |
+| First image inference | 58.29 seconds | Incomplete due to token limit |
+| Focused image inference | 37.95 seconds | Partially correct; introduced unsupported details |
+| Simulated OCR-assisted inference | 9.11 seconds | Incorrect interpretation |
+
+These are **preliminary single-meme benchmarks, not comprehensive accuracy
+results**. The existing V2.2 explainer performed better on this particular meme.
+Simulated OCR assistance does not establish integration with the trusted OCR
+pipeline. The Ollama server was stopped after benchmarking. These recorded
+results were not rerun for this documentation update.
+
+V3 is in standalone model evaluation; the hybrid architecture is not integrated
+into the application. Optional cloud multimodal APIs remain planned. Earlier
+milestones, full regression results and Search V4 benchmarks below are preserved.
+
+Next steps:
+
+- Evaluate additional memes.
+- Improve grounding using trusted OCR and template metadata.
+- Investigate lightweight model alternatives.
+- Evaluate memory consumption and latency.
+- Integrate only after satisfactory accuracy and performance.
+
+## Earlier project checkpoint — 2 December 2026
 
 Explainer V2.2 merged into `main` through PR #30. Test isolation and creator
 timeout fixes merged through PR #31. Migration to `D:\Projects\meme-finder`
@@ -71,7 +103,8 @@ cloud integrations are not implemented by this checkpoint. Define evidence,
 correction precedence, uncertainty, consent and failure contracts before integration.
 Evaluate the NPC failure alongside recognized, unknown, captionless and ambiguous
 inputs. Target hardware is 8 GB RAM, Intel i5-11300H and Intel Iris Xe graphics;
-model selection, resource use and performance remain unverified. The project
+preliminary latency and quality observations are recorded in the V3 checkpoint
+above. Model suitability and memory consumption still require evaluation. The project
 migration to `D:\Projects\meme-finder` is complete. Store future AI models on
 D drive. Full chatbot memory remains separate work.
 
