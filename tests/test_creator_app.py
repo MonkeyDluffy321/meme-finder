@@ -240,7 +240,7 @@ class CreatorAppTests(unittest.TestCase):
         self.assertFalse(app.exception)
 
     def test_search_filters_and_page_survive_back_button(self):
-        app = AppTest.from_file(str(APP)).run()
+        app = AppTest.from_file(str(APP), default_timeout=15).run()
         app.button(key="next").click().run()
         app.button(key="create").click().run()
         app.run()

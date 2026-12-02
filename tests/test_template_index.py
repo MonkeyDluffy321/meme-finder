@@ -21,6 +21,12 @@ class IndexTests(unittest.TestCase):
         self.tmp = TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.cache = Path(self.tmp.name)
+        self.local_tmp = TemporaryDirectory()
+        self.addCleanup(self.local_tmp.cleanup)
+        self.local_images = Path(self.local_tmp.name)
+        local_images_patch = patch("utils.template_index.LOCAL_IMAGES", self.local_images)
+        local_images_patch.start()
+        self.addCleanup(local_images_patch.stop)
         self.memes = [{"id": "a", "image_url": "https://i.imgflip.com/a.jpg"}]
         image = Image.new("RGB", (80, 80), "white")
         ImageDraw.Draw(image).rectangle((0, 0, 40, 40), fill="black")
@@ -68,12 +74,7 @@ class IndexTests(unittest.TestCase):
         self.assertEqual(approved.full_url, "https://imgflip.com/s/meme/Success-Kid.jpg")
 
     def test_local_imported_image_indexing_and_validation(self):
-        from utils.template_index import LOCAL_IMAGES
-        local_dir = LOCAL_IMAGES
-        local_dir.mkdir(parents=True, exist_ok=True)
-        target = local_dir / "wasting-potential.jpg"
-        old = target.read_bytes() if target.exists() else None
-        self.addCleanup(lambda: target.write_bytes(old) if old is not None else target.unlink(missing_ok=True))
+        target = self.local_images / "wasting-potential.jpg"
         self.image.save(target, format="JPEG")
         meme = [{"id": "wasting-potential", "image_url": "", "local_image": "wasting-potential.jpg"}]
         with patch("utils.template_index.embed_images", side_effect=AssertionError("model")):
@@ -84,12 +85,8 @@ class IndexTests(unittest.TestCase):
                          "wasting-potential")
 
     def test_bad_local_images_are_skipped(self):
-        from utils.template_index import LOCAL_IMAGES
-        local_dir = LOCAL_IMAGES
-        local_dir.mkdir(parents=True, exist_ok=True)
+        local_dir = self.local_images
         cases = {"missing": "absent.jpg", "corrupt": "corrupt.jpg", "oversized": "large.jpg"}
-        for filename in cases.values():
-            (local_dir / filename).unlink(missing_ok=True)
         (local_dir / "corrupt.jpg").write_bytes(b"not an image")
         (local_dir / "large.jpg").write_bytes(b"x" * 1025)
         traversal = [{"id": "traversal", "local_image": "..\\secret.jpg", "image_url": ""}]
