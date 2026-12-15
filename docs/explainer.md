@@ -1,6 +1,24 @@
 # Meme Finder — Local Meme Explainer
 
-Last updated: 2 December 2026
+Last updated: 15 December 2026
+
+## Launch checkpoint — 15 December 2026
+
+V2.2 remains the stable explanation engine for the initial launch. Priorities are
+launch preparation, UI improvements, Creator 2.0, bug fixes and deployment.
+
+Qwen3-VL 2B ran locally on the 8 GB RAM laptop. In the 15 December tests, text
+inference took approximately 6–11 seconds and image inference took approximately
+31–43 seconds. Prompt changes improved some explanations, but hallucinations
+persisted. The model could not explain the recent Bigg Boss meme independently,
+and its suggested search queries were too generic. A manual Google Lens search
+found relevant visual matches and cultural context. No automatic web retrieval
+or cloud API integration was implemented for the explainer.
+
+Hybrid AI Explainer V3 integration is deferred until after the initial launch,
+along with recent meme understanding, reverse image search, retrieval-augmented
+generation (RAG) and larger local models. Keep the installed Ollama model and
+the experimental `feature/hybrid-ai-explainer-v3` branch for future development.
 
 ## Hybrid AI Explainer V3 checkpoint — 2 December 2026
 
@@ -91,7 +109,7 @@ attributed to a particular session; stale-result reuse was reproduced and fixed.
 
 ## Planned hybrid architecture
 
-Status: PLANNED. Keep existing offline OCR, identification and search as the
+Integration is deferred until after the initial launch. Keep existing offline OCR, identification and search as the
 evidence foundation and fallback. Evaluate lightweight local AI through Ollama
 behind a provider-independent interface. Optional cloud multimodal APIs require
 explicit user consent before content is sent. Provider failure, unavailability or

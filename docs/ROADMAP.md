@@ -1,6 +1,24 @@
 # Meme Finder — Development Roadmap
 
-Last updated: 2 December 2026
+Last updated: 15 December 2026
+
+## Launch checkpoint — 15 December 2026
+
+V2.2 remains the stable explanation engine for the initial launch. Priorities are
+launch preparation, UI improvements, Creator 2.0, bug fixes and deployment.
+
+Qwen3-VL 2B ran locally on the 8 GB RAM laptop. In the 15 December tests, text
+inference took approximately 6–11 seconds and image inference took approximately
+31–43 seconds. Prompt changes improved some explanations, but hallucinations
+persisted. The model could not explain the recent Bigg Boss meme independently,
+and its suggested search queries were too generic. A manual Google Lens search
+found relevant visual matches and cultural context. No automatic web retrieval
+or cloud API integration was implemented for the explainer.
+
+Hybrid AI Explainer V3 integration is deferred until after the initial launch,
+along with recent meme understanding, reverse image search, retrieval-augmented
+generation (RAG) and larger local models. Keep the installed Ollama model and
+the experimental `feature/hybrid-ai-explainer-v3` branch for future development.
 
 ## Hybrid AI Explainer V3 checkpoint — 2 December 2026
 
@@ -432,7 +450,7 @@ Before implementation, define:
    - V4.7 COMPLETE
    - V4.8 COMPLETE
 4. Explainer V2.2 — MERGED through PR #30; test isolation and creator timeout fixes — MERGED through PR #31
-   - Hybrid AI Explainer V3 — standalone model evaluation in progress on `feature/hybrid-ai-explainer-v3`; application integration pending satisfactory accuracy and performance
+   - Hybrid AI Explainer V3 — integration deferred until after the initial launch
    - Optional cloud multimodal APIs — planned
 5. Finalize documentation / handoff
 6. Creator 2.0
