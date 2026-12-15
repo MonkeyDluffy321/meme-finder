@@ -1,8 +1,58 @@
 # Meme Finder — Development Roadmap
 
-Last updated: 2 December 2026
+Last updated: 15 December 2026
 
-## Current checkpoint and next milestone — 2 December 2026
+## Launch checkpoint — 15 December 2026
+
+V2.2 remains the stable explanation engine for the initial launch. Priorities are
+launch preparation, UI improvements, Creator 2.0, bug fixes and deployment.
+
+Qwen3-VL 2B ran locally on the 8 GB RAM laptop. In the 15 December tests, text
+inference took approximately 6–11 seconds and image inference took approximately
+31–43 seconds. Prompt changes improved some explanations, but hallucinations
+persisted. The model could not explain the recent Bigg Boss meme independently,
+and its suggested search queries were too generic. A manual Google Lens search
+found relevant visual matches and cultural context. No automatic web retrieval
+or cloud API integration was implemented for the explainer.
+
+Hybrid AI Explainer V3 integration is deferred until after the initial launch,
+along with recent meme understanding, reverse image search, retrieval-augmented
+generation (RAG) and larger local models. Keep the installed Ollama model and
+the experimental `feature/hybrid-ai-explainer-v3` branch for future development.
+
+## Hybrid AI Explainer V3 checkpoint — 2 December 2026
+
+Branch: `feature/hybrid-ai-explainer-v3`. Standalone benchmarking used Ollama
+**0.40.19** from `D:\AI\Ollama`, with model storage at `D:\AI\Models`.
+The model was `qwen3-vl:2b-instruct` (approximately 1.9 GB), running CPU inference
+on an Intel i5-11300H with 8 GB RAM.
+
+| Benchmark | Time | Observed result |
+| --- | --- | --- |
+| Basic text inference | 6.34 seconds | Successful |
+| First image inference | 58.29 seconds | Incomplete due to token limit |
+| Focused image inference | 37.95 seconds | Partially correct; introduced unsupported details |
+| Simulated OCR-assisted inference | 9.11 seconds | Incorrect interpretation |
+
+These are **preliminary single-meme benchmarks, not comprehensive accuracy
+results**. The existing V2.2 explainer performed better on this particular meme.
+Simulated OCR assistance does not establish integration with the trusted OCR
+pipeline. The Ollama server was stopped after benchmarking. These recorded
+results were not rerun for this documentation update.
+
+V3 is in standalone model evaluation; the hybrid architecture is not integrated
+into the application. Optional cloud multimodal APIs remain planned. Earlier
+milestones, full regression results and Search V4 benchmarks below are preserved.
+
+Next steps:
+
+- Evaluate additional memes.
+- Improve grounding using trusted OCR and template metadata.
+- Investigate lightweight model alternatives.
+- Evaluate memory consumption and latency.
+- Integrate only after satisfactory accuracy and performance.
+
+## Earlier checkpoint and next milestone — 2 December 2026
 
 Explainer V2.2 merged into `main` through PR #30; test isolation and creator
 timeout fixes merged through PR #31. Migration to `D:\Projects\meme-finder`
@@ -400,7 +450,8 @@ Before implementation, define:
    - V4.7 COMPLETE
    - V4.8 COMPLETE
 4. Explainer V2.2 — MERGED through PR #30; test isolation and creator timeout fixes — MERGED through PR #31
-   - Hybrid AI Explainer: lightweight local Ollama models and optional cloud multimodal APIs — NEXT (planned)
+   - Hybrid AI Explainer V3 — integration deferred until after the initial launch
+   - Optional cloud multimodal APIs — planned
 5. Finalize documentation / handoff
 6. Creator 2.0
 7. GIF + Sticker Finder
