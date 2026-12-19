@@ -1,6 +1,27 @@
 # Meme Finder — Project Status
 
-Last updated: 19 December 2026
+Last updated: 20 December 2026
+
+## Creator V2.0.3 checkpoint — 20 December 2026
+
+Branch `feature/creator-v2-transforms`. Image layers now have corner handles for
+independent width and height adjustment and a rotation handle. Captions have a
+width handle that preserves font size. The canvas and existing controls stay
+synchronized in both directions. Pillow remains the authoritative renderer and
+PNG exporter. The implementation reused the existing Konva.js 10.0.0 bundle.
+No additional dependencies were installed.
+
+| Verification | Result |
+|---|---|
+| Focused Creator regression | 170 tests and 109 subtests passed. |
+| Desktop browser | Real Chrome transformation tests passed for caption width, independent image dimensions, rotation and resizing a rotated image. |
+| Manual checks | Image resizing and rotation were checked manually. |
+| Full regression | 671 tests and 1,439 subtests passed in 102.37 seconds, with zero failures. |
+
+Dimensions and positions snap to a 1% grid. Rotation snaps to whole degrees.
+Caption text reflows on release. Mobile touch testing is pending, peak RAM
+consumption has not been measured, and compatibility with older Streamlit
+versions still requires verification.
 
 ## Creator 2.0 checkpoint — 19 December 2026
 

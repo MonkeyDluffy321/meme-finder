@@ -29,14 +29,52 @@ class CanvasIntegrationTests(TestCase):
         patch.object(creator_component, "component", return_value=mount).start()
         patch.object(creator_component, "_url", side_effect=lambda content, slot: "/" + slot).start()
 
-    def drag(self, app, kind, x, y, **changes):
+    def edit(self, app, kind, operation, **changes):
         editor = app.session_state["creator_canvas_editor"]
-        self.event = dict(operation="drag", kind=kind, id=1, x=x, y=y,
+        self.event = dict(operation=operation, kind=kind, id=1,
                           draft_token=editor.draft_token, expected_revision=editor.draft.revision,
                           sequence=editor.last_sequence + 1)
         self.event.update(changes)
         app.button(key="test_release").click().run()
         self.assertFalse(app.exception)
+
+    def drag(self, app, kind, x, y, **changes):
+        self.edit(app, kind, "drag", x=x, y=y, **changes)
+
+    def test_transforms_match_slider_exports(self):
+        app = self.app()
+        self.add(app)
+        app.toggle(key="creator_canvas_mode").set_value(True).run()
+        caption = "creator_caption_0_1_"
+        app.text_area(key=caption + "text").set_value("wrapped caption " * 4).run()
+        app.slider(key=caption + "width").set_value(28.0).run()
+        expected = self.download.call_args.kwargs["data"]
+        app.slider(key=caption + "width").set_value(75.0).run()
+        font = app.slider(key=caption + "font_size").value
+        self.edit(app, "caption", "resize", width=0.28)
+        self.assertEqual(app.slider(key=caption + "width").value, 28)
+        self.assertEqual(app.slider(key=caption + "font_size").value, font)
+        self.assertEqual(self.download.call_args.kwargs["data"], expected)
+
+        controls = dict(x=-12.0, y=7.0, width=63.0, height=21.0, rotation=-36.0)
+        app.slider(key=self.key(app, "opacity")).set_value(55).run()
+        for fit in ("contain", "cover"):
+            with self.subTest(fit=fit):
+                app.selectbox(key=self.key(app, "fit")).select(fit).run()
+                for name, value in controls.items():
+                    app.slider(key=self.key(app, name)).set_value(value).run()
+                expected = self.download.call_args.kwargs["data"]
+                scene_image = self.scene["objects"][0]
+                self.assertEqual((scene_image["rotation"], scene_image["fit"], scene_image["opacity"]),
+                                 (-36, fit, 55))
+                app.slider(key=self.key(app, "width")).set_value(33.0).run()
+                app.slider(key=self.key(app, "rotation")).set_value(21.0).run()
+                self.edit(app, "image", "resize", x=-0.12, y=0.07, width=0.63, height=0.21)
+                self.edit(app, "image", "rotate", rotation=-36)
+                self.assertEqual(self.download.call_args.kwargs["data"], expected)
+                for name, value in controls.items():
+                    self.assertAlmostEqual(app.slider(key=self.key(app, name)).value, value)
+                    self.assertAlmostEqual(app.number_input(key=self.key(app, name) + "_number").value, value)
 
     def test_bidirectional_geometry_and_exact_export(self):
         app = self.app()

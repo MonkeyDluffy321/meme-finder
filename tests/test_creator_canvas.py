@@ -93,3 +93,53 @@ def test_requires_complete_object(editor):
     for malformed in (None, [], "drag"):
         with pytest.raises(CreatorError):
             editor.apply_drag(malformed)
+
+
+def transform(editor, operation, kind, **geometry):
+    event = drag(editor, kind=kind, operation=operation)
+    del event["x"], event["y"]
+    return {**event, **geometry}
+
+
+@pytest.mark.parametrize("operation,kind,geometry", [
+    ("resize", "image", dict(x=-0.22, y=0.15, width=0.01, height=1)),
+    ("rotate", "image", dict(rotation=-180)),
+    ("rotate", "image", dict(rotation=180)),
+    ("resize", "caption", dict(width=0.42)),
+])
+def test_transform_atomic_replay_and_noop(editor, operation, kind, geometry):
+    event = transform(editor, operation, kind, **geometry)
+    updated = editor.apply_event(event)
+    method = editor.draft.update_caption if kind == "caption" else editor.draft.update_image_layer
+    assert updated.draft == method(1, **geometry)
+    assert updated.draft.revision == editor.draft.revision + 1
+    with pytest.raises(CreatorError):
+        updated.apply_event(event)
+    noop = updated.apply_event(transform(updated, operation, kind, **geometry))
+    assert noop.draft is updated.draft
+    assert noop.last_sequence == updated.last_sequence + 1
+    for field in event:
+        with pytest.raises(CreatorError):
+            editor.apply_event({k: v for k, v in event.items() if k != field})
+
+
+@pytest.mark.parametrize("changes", [
+    {"draft_token": "replaced"}, {"expected_revision": -1}, {"sequence": 0}, {"id": False},
+    {"id": 99}, {"kind": "caption"}, {"operation": []}, {"rotation": 45}, {"height": 0},
+    {"width": -0.1}, {"width": 1.01}, {"x": -1.01}, {"y": float("inf")},
+    {"width": True}, {"height": "0.3"}, {"width": float("nan")}, {"font_size": 64},
+])
+def test_resize_rejects_entire_event(editor, changes):
+    event = transform(editor, "resize", "image", x=-0.1, y=0.4, width=1, height=0.5)
+    with pytest.raises(CreatorError):
+        editor.apply_event({**event, **changes})
+    assert editor.last_sequence == 0
+    assert editor.draft.image_layers[0].x == 0.1
+
+
+@pytest.mark.parametrize("kind,rotation", [
+    ("caption", 10), ("image", 181), ("image", -181), ("image", True), ("image", float("nan")),
+])
+def test_invalid_rotation(editor, kind, rotation):
+    with pytest.raises(CreatorError):
+        editor.apply_event(transform(editor, "rotate", kind, rotation=rotation))

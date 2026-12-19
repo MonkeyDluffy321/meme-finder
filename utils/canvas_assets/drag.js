@@ -1,11 +1,15 @@
-// Streamlit provides a new snapshot after each committed edit.
+// Konva uses clockwise screen angles. The draft uses counterclockwise degrees.
+const radians = degrees => degrees * Math.PI / 180;
+const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+const fraction = (pixels, extent, low) => clamp(Math.round(100 * pixels / extent) / 100, low, 1);
+
 export default function render({ parentElement, data, setTriggerValue }) {
     parentElement.querySelector("[data-creator-stage]")?.dispose();
     const host = document.createElement("div");
     host.dataset.creatorStage = "";
     const surface = document.createElement("div");
     const picker = document.createElement("select");
-    picker.setAttribute("aria-label", "Canvas drag target");
+    picker.setAttribute("aria-label", "Canvas target");
     picker.add(new Option("Select directly on canvas", ""));
     host.append(picker, surface);
     parentElement.append(host);
@@ -14,71 +18,174 @@ export default function render({ parentElement, data, setTriggerValue }) {
     const layer = new K.Layer();
     stage.add(layer);
     layer.getCanvas().setPixelRatio(1);
+    const controls = new K.Group();
     const nodes = [];
-    let active = true;
-    let pending = false;
+    let active = true, pending = false, selected;
 
-    function bitmap(parent, url, config) {
+    function bitmap(parent, url, config, loaded) {
         const sprite = new K.Image({ ...config, listening: false });
         parent.add(sprite);
         const image = new Image();
         image.onload = () => {
-            if (active) sprite.image(image);
+            if (!active) return;
+            sprite.image(image);
+            loaded?.();
         };
         image.onerror = () => {
-            if (active) {
-                layer.listening(false);
-                picker.disabled = true;
-                picker.options[0].text = "Canvas image unavailable. Use the position sliders.";
-                picker.selectedIndex = 0;
-            }
+            if (!active) return;
+            layer.listening(false);
+            picker.disabled = true;
+            picker.options[0].text = "Canvas image unavailable. Use the slider controls.";
+            picker.selectedIndex = 0;
         };
         image.src = url;
+        return sprite;
     }
 
-    bitmap(layer, data.base, { width: data.width, height: data.height });
-    function highlight(target) {
-        for (const { group, box, item } of nodes) {
-            box.stroke(group === target ? "#38bdf8" : undefined);
-            group.listening(!picker.value || picker.value === item.kind + item.id);
+    function commit(item, operation, geometry) {
+        if (!active || pending) return;
+        pending = true;
+        layer.listening(false);
+        setTriggerValue("drag", { operation, kind: item.kind, id: item.id,
+            draft_token: data.token, expected_revision: data.revision,
+            sequence: data.sequence + 1, ...geometry });
+    }
+
+    function fitImage(node) {
+        const { sprite, item, box } = node;
+        const image = sprite.image();
+        if (!image) return;
+        const w = box.width(), h = box.height();
+        const ratios = [w / image.width, h / image.height];
+        const scale = item.fit === "cover" ? Math.max(...ratios) : Math.min(...ratios);
+        // Crop in source coordinates to avoid a huge intermediate for extreme aspect ratios.
+        const sw = Math.min(image.width, w / scale), sh = Math.min(image.height, h / scale);
+        sprite.setAttrs({ crop: { x: (image.width-sw)/2, y: (image.height-sh)/2, width: sw, height: sh },
+            x: (w-sw*scale)/2, y: (h-sh*scale)/2, width: sw*scale, height: sh*scale });
+    }
+
+    function positionHandles() {
+        if (!selected) return;
+        const { group, box } = selected;
+        const transform = group.getTransform();
+        const scale = stage.scaleX();
+        for (const handle of controls.getChildren()) {
+            const p = transform.point({
+                x: (1 + handle.getAttr("signX")) * box.width()/2,
+                y: (1 + handle.getAttr("signY")) * box.height()/2 -
+                    (handle.name() === "rotate" ? 18/scale : 0)
+            });
+            // Keep the width and rotation controls reachable at a clipped edge.
+            if (selected.item.kind === "caption" || handle.name() === "rotate") {
+                const inset = 5 / scale;
+                p.x = clamp(p.x, inset, Math.max(inset, data.width - inset));
+                p.y = clamp(p.y, inset, Math.max(inset, data.height - inset));
+            }
+            handle.position(p);
+            handle.radius(5/scale);
         }
     }
 
+    function addHandle(operation, sx, sy) {
+        const handle = new K.Circle({ name: operation, signX: sx, signY: sy, draggable: true,
+            fill: operation === "rotate" ? "#ffbd52" : "white", stroke: "#237998", strokeWidth: 2,
+            strokeScaleEnabled: false });
+        controls.add(handle);
+        let geometry, start, startingAngle;
+        handle.on("pointerdown", () => {
+            start = stage.getRelativePointerPosition();
+            startingAngle = selected.group.rotation();
+        });
+        handle.on("dragstart", () => { geometry = undefined; });
+        handle.on("dragmove", () => {
+            const { item, group, box, sprite } = selected;
+            const p = stage.getRelativePointerPosition();
+            const dx = p.x - group.x(), dy = p.y - group.y();
+            if (operation === "rotate") {
+                const initialDirection = Math.atan2(start.x - group.x(), group.y() - start.y);
+                const change = (Math.atan2(dx, -dy) - initialDirection) * 180 / Math.PI;
+                const clockwise = Math.round(((startingAngle + change + 540) % 360) - 180);
+                group.rotation(clockwise);
+                geometry = { rotation: -clockwise };
+            } else if (item.kind === "caption") {
+                const width = fraction(item.width + p.x - start.x, data.width, 0.01);
+                box.width(width * data.width);
+                sprite.getParent().clipWidth(box.width());
+                geometry = { width };
+            } else {
+                // Project the pointer onto the image's local axes and resize about its center.
+                const a = radians(group.rotation());
+                const width = fraction(2*sx*(dx*Math.cos(a) + dy*Math.sin(a)), data.width, 0.01);
+                const height = fraction(2*sy*(-dx*Math.sin(a) + dy*Math.cos(a)), data.height, 0.01);
+                const w = Math.max(1, Math.floor(width * data.width));
+                const h = Math.max(1, Math.floor(height * data.height));
+                box.size({ width: w, height: h });
+                group.offset({ x: w/2, y: h/2 });
+                fitImage(selected);
+                geometry = { width, height, x: fraction(group.x()-w/2, data.width, -1),
+                    y: fraction(group.y()-h/2, data.height, -1) };
+            }
+            positionHandles();
+        });
+        handle.on("dragend", () => { if (geometry) commit(selected.item, operation, geometry); });
+    }
+
+    function select(node) {
+        if (selected === node) return;
+        selected = node;
+        controls.destroyChildren();
+        for (const n of nodes) n.box.stroke(n === node ? "#38bdf8" : undefined);
+        if (!node) return;
+        if (node.item.kind === "image") {
+            for (const sx of [-1, 1]) for (const sy of [-1, 1]) addHandle("resize", sx, sy);
+            addHandle("rotate", 0, -1);
+        } else {
+            addHandle("resize", 1, 0);
+        }
+        positionHandles();
+    }
+
+    bitmap(layer, data.base, { width: data.width, height: data.height });
     for (const item of data.objects) {
-        const startX = Math.floor(item.x * data.width);
-        const startY = Math.floor(item.y * data.height);
-        const group = new K.Group({ x: startX, y: startY, draggable: true });
+        const image = item.kind === "image";
+        const ox = image ? item.width/2 : 0, oy = image ? item.height/2 : 0;
+        const startX = Math.floor(item.x * data.width) + ox;
+        const startY = Math.floor(item.y * data.height) + oy;
+        const group = new K.Group({ x: startX, y: startY, offsetX: ox, offsetY: oy,
+            rotation: -(item.rotation || 0), draggable: true });
         layer.add(group);
-        bitmap(group, item.url, { x: item.dx, y: item.dy, width: item.width, height: item.height });
-        const box = new K.Rect({ x: item.dx, y: item.dy, width: item.width,
-            height: Math.max(item.kind === "caption" ? 16 : 1, item.height),
+        const content = new K.Group();
+        group.add(content);
+        const box = new K.Rect({ width: item.width, height: Math.max(image ? 1 : 16, item.height),
             fill: "transparent", strokeWidth: 2, strokeScaleEnabled: false });
+        if (!image) content.clip({ x: 0, y: 0, width: item.width, height: item.height });
+        const sprite = bitmap(content, item.url, { width: item.width, height: item.height,
+            opacity: image ? item.opacity/100 : 1 }, () => { if (image) fitImage(node); });
         group.add(box);
-        nodes.push({ group, box, item });
+        const node = { item, group, box, sprite };
+        nodes.push(node);
         picker.add(new Option(item.kind + " " + item.id, item.kind + item.id));
-        group.on("pointerdown dragstart", () => highlight(group));
+        group.on("pointerdown dragstart", () => select(node));
+        group.on("dragmove", positionHandles);
         group.on("dragend", () => {
-            if (!active || pending) return;
-            pending = true;
-            layer.listening(false);
-            const low = item.kind === "image" ? -1 : 0;
-            // Use the sliders' one-percent grid for changed axes.
+            const low = image ? -1 : 0;
             const position = (initial, delta, extent) => delta === 0 ? initial :
-                Math.min(1, Math.max(low, Math.round(100 * (initial + delta / extent)) / 100));
-            setTriggerValue("drag", {
-                operation: "drag", kind: item.kind, id: item.id, draft_token: data.token,
-                expected_revision: data.revision, sequence: data.sequence + 1,
-                x: position(item.x, group.x() - startX, data.width),
-                y: position(item.y, group.y() - startY, data.height)
-            });
+                fraction(initial * extent + delta, extent, low);
+            commit(item, "drag", { x: position(item.x, group.x()-startX, data.width),
+                y: position(item.y, group.y()-startY, data.height) });
         });
     }
-    picker.onchange = () => highlight(nodes.find(({ item }) => picker.value === item.kind + item.id)?.group);
+    layer.add(controls);
+    picker.onchange = () => {
+        for (const { group, item } of nodes) group.listening(!picker.value || picker.value === item.kind + item.id);
+        select(nodes.find(({ item }) => picker.value === item.kind + item.id));
+    };
     function resize() {
         const width = Math.max(1, Math.min(data.width, host.clientWidth));
         const scale = width / data.width;
         stage.size({ width, height: data.height * scale });
         stage.scale({ x: scale, y: scale });
+        positionHandles();
     }
     const observer = new ResizeObserver(resize);
     observer.observe(host);

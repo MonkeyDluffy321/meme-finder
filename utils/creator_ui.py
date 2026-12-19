@@ -66,7 +66,7 @@ def _canvas_drag(widget_key):
     editor = replace(editor, draft=state.creator_draft)
     event = state.get(widget_key, {}).get("drag")
     try:
-        updated = editor.apply_drag(event)
+        updated = editor.apply_event(event)
     except CreatorError as error:
         state.creator_canvas_feedback = str(error)
         state.creator_canvas_resync = state.get("creator_canvas_resync", 0) + 1
@@ -75,8 +75,10 @@ def _canvas_drag(widget_key):
     if updated.draft is editor.draft:
         return
     state.creator_draft = updated.draft
-    for field in ("x", "y"):
-        value = event[field] * 100.0
+    for field in ("x", "y", "width", "height", "rotation"):
+        if field not in event:
+            continue
+        value = float(event[field]) if field == "rotation" else round(event[field] * 100.0, 10)
         if event["kind"] == "caption":
             state[caption_key(event["id"], field)] = value
         else:
@@ -379,7 +381,9 @@ def render_creator():
 
     with st.container(key="creator_editor"):
         canvas_mode = creator_component.available() and st.toggle(
-            "Drag on canvas", key="creator_canvas_mode")
+            "Edit on canvas", key="creator_canvas_mode",
+            help="Select an image and drag a white corner to resize about its center, or the gold "
+                 "handle to rotate. A caption's right handle changes its wrap width.")
         if not canvas_mode:
             _release_canvas()
         controls, preview = st.columns([1, 1.4], gap="large")

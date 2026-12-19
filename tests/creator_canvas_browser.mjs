@@ -51,7 +51,7 @@ async function upload(selector, color) {
         input.files = dt.files; input.dispatchEvent(new Event('change', {bubbles:true}));
     })()`);
 }
-async function drag(startX, startY) {
+async function drag(startX, startY, deltaX = 0.2, deltaY = 0.2, target, rotate = false) {
     const surface = `(() => {
         for (const el of document.querySelectorAll('*')) {
             const surface = el.shadowRoot?.querySelector('.konvajs-content');
@@ -61,13 +61,19 @@ async function drag(startX, startY) {
     })()`;
     const r = await wait(`(() => {const e = ${surface}; if (!e) return;
         e.scrollIntoView({block:'center'}); return e.getBoundingClientRect().toJSON()})()`);
-    const x = r.x + startX * r.width, y = r.y + startY * r.height;
+    if (target) {
+        await evaluate(`(() => {const picker = (${surface}).closest('[data-creator-stage]').querySelector('select');
+            picker.value = ${JSON.stringify(target)}; picker.onchange();})()`);
+        await pause(100);
+    }
+    const x = r.x + startX * r.width, y = r.y + startY * r.height - (rotate ? 18 : 0);
+    const dx = r.width * deltaX + (rotate ? 18 : 0), dy = r.height * deltaY + (rotate ? 18 : 0);
     await call("Input.dispatchMouseEvent", { type: "mousePressed", button: "left", clickCount: 1, x, y });
     for (let n = 1; n <= 5; n++)
         await call("Input.dispatchMouseEvent", { type: "mouseMoved", buttons: 1,
-            x: x + n * r.width * 0.04, y: y + n * r.height * 0.04 });
+            x: x + n * dx / 5, y: y + n * dy / 5 });
     await call("Input.dispatchMouseEvent", { type: "mouseReleased", button: "left",
-        x: x + r.width * 0.2, y: y + r.height * 0.2 });
+        x: x + dx, y: y + dy });
 }
 try {
     await call("Page.reload", {});
@@ -78,6 +84,8 @@ try {
     await wait("!!document.querySelector('.st-key-creator_canvas_mode input')");
     await pause(800);
     await evaluate("document.querySelector('.st-key-creator_canvas_mode input').click()");
+    await drag(0.95, 0.05 + 8/300, -0.25, 0, "caption1");
+    await wait("document.querySelector('.st-key-creator_caption_0_1_width')?.innerText.includes('65.00')");
     await drag(0.15, 0.07);
     for (const axis of ["x", "y"]) {
         await wait(`document.querySelector('.st-key-creator_caption_0_1_${axis}')?.innerText.includes('25.00')`);
@@ -92,6 +100,25 @@ try {
     for (const axis of ["x", "y"])
         await wait(`Number(document.querySelector('${field(axis)}')?.value) === ${initial + 20}`);
     console.log("Browser image drag synchronized both numeric position controls.");
+    await drag(0.6, 0.6, 0.05, -0.025, "image1");
+    for (const [name, value] of [["width", 40], ["height", 25]]) {
+        await wait(`Number(document.querySelector('${field(name)}')?.value) === ${value}`);
+    }
+    // Top-center rotation handle to the right of the center. Positive screen angles are clockwise.
+    const position = async name => Number(await evaluate(`document.querySelector('${field(name)}').value`))/100;
+    const left = await position("x"), top = await position("y");
+    await drag(left + 0.2, top, 0.125 * 300/400, 0.125, "image1", true);
+    await wait(`Math.abs(Number(document.querySelector('${field("rotation")}')?.value) + 90) <= 2`);
+    const angle = -(await position("rotation")) * 100 * Math.PI / 180;
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    // Drag the rotated bottom-right corner along its local axes.
+    await drag(left + 0.2 + (80*cos - 37.5*sin)/400,
+        top + 0.125 + (80*sin + 37.5*cos)/300,
+        (20*cos - 15*sin)/400, (20*sin + 15*cos)/300, "image1");
+    for (const [name, value] of [["width", 50], ["height", 35]]) {
+        await wait(`Number(document.querySelector('${field(name)}')?.value) === ${value}`);
+    }
+    console.log("Chrome verified caption width, independent image dimensions, clockwise rotation and rotated resizing.");
 } finally {
     socket.close();
 }

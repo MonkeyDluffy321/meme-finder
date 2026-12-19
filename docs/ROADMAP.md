@@ -1,6 +1,19 @@
 # Meme Finder — Development Roadmap
 
-Last updated: 19 December 2026
+Last updated: 20 December 2026
+
+## Creator V2.0.3 checkpoint — 20 December 2026
+
+V2.0.3 delivered visual image resizing and rotation and caption wrap-width
+adjustment on `feature/creator-v2-transforms`. **V2.0.4 — performance and
+compatibility testing** is the next Creator milestone. It covers mobile touch
+gestures, peak RAM measurement and verification on older Streamlit versions.
+The initial public launch remains the project priority.
+
+Later Creator milestones cover undo/redo and layer management (V2.1), then
+cropping and export improvements (V2.2). Future product plans include
+**Video Meme Finder**, **Video Meme Explainer**, **Video Meme Creator** and
+**AI-powered Meme Creator**.
 
 ## Creator 2.0 checkpoint and next milestones — 19 December 2026
 
@@ -400,7 +413,7 @@ The Creator track is underway. The GIF, sticker and video tracks remain future w
 
 ### Creator 2.0
 
-Original scope, with current progress recorded in the 19 December checkpoint:
+Original scope, with progress recorded in the 19 and 20 December checkpoints:
 - text positioning
 - resizing
 - multiple text layers
