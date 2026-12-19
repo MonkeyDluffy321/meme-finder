@@ -7,7 +7,7 @@ from pathlib import Path
 import streamlit as st
 from streamlit import runtime
 
-from utils.rendering import caption_tile, image_layer_tile, layout_caption, load_font
+from utils.rendering import caption_tile, layout_caption, load_font
 
 
 ASSETS = Path(__file__).with_name("canvas_assets")
@@ -41,24 +41,23 @@ def scene(editor, cache):
     for kind, items in (("image", draft.image_layers), ("caption", draft.captions)):
         for item in items:
             slot = f"{kind}.{item.id}"
-            live.add(slot)
             if kind == "image":
-                signature = (size, item.digest, item.width, item.height, item.rotation, item.fit, item.opacity)
-            else:
-                origin = replace(item, x=0, y=0)
-                signature = (size, origin)
+                objects.append(dict(kind=kind, id=item.id, x=item.x, y=item.y,
+                                    width=max(1, int(item.width * size[0])),
+                                    height=max(1, int(item.height * size[1])), rotation=item.rotation,
+                                    fit=item.fit, opacity=item.opacity, url=_url(item.image_png, slot)))
+                continue
+            live.add(slot)
+            origin = replace(item, x=0, y=0)
+            signature = (size, origin)
             if slot not in cache or cache[slot][0] != signature:
-                if kind == "image":
-                    tile, dx, dy = image_layer_tile(item, size)
-                else:
-                    font = load_font(origin.font_size)
-                    tile = caption_tile(origin, layout_caption(origin, size, font), font)
-                    dx = dy = 0
+                font = load_font(origin.font_size)
+                tile = caption_tile(origin, layout_caption(origin, size, font), font)
                 buffer = BytesIO()
                 tile.save(buffer, format="PNG")
-                cache[slot] = signature, buffer.getvalue(), dx, dy, tile.width, tile.height
-            _, png, dx, dy, width, height = cache[slot]
-            objects.append(dict(kind=kind, id=item.id, x=item.x, y=item.y, dx=dx, dy=dy,
+                cache[slot] = signature, buffer.getvalue(), tile.width, tile.height
+            _, png, width, height = cache[slot]
+            objects.append(dict(kind=kind, id=item.id, x=item.x, y=item.y,
                                 width=width, height=height, url=_url(png, slot)))
     for slot in cache.keys() - live:
         del cache[slot]

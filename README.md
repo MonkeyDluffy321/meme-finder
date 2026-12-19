@@ -1,5 +1,21 @@
 # Meme Finder
 
+## Creator V2.0.3 checkpoint — 20 December 2026
+
+On `feature/creator-v2-transforms`, enable **Edit on canvas** and select an image.
+Drag a white corner to adjust width and height independently around the image
+center, or drag the gold handle to rotate. For a caption, drag its right handle
+to change the wrap width. The text reflows on release and keeps its font size.
+
+Canvas edits update the existing controls, and control edits update the canvas.
+Dimensions and positions snap to 1%, and rotation snaps to whole degrees.
+Pillow renders the committed preview and exports the PNG. V2.0.3 reuses the
+bundled Konva.js 10.0.0 library and adds no dependencies.
+
+The full regression passed 671 tests and 1,439 subtests in 102.37 seconds with
+zero failures. V2.0.4 is the next Creator milestone for performance and
+compatibility testing. [Verification details and remaining limitations](docs/PROJECT_STATUS.md)
+
 ## Creator 2.0 checkpoint — 19 December 2026
 
 On `feature/creator-v2`, Creator V2.0.2 lets you select and drag captions and image
@@ -518,7 +534,7 @@ local automated tests separately cover application behavior with mocked services
 
 ## Future roadmap
 
-- Visual resizing and rotation for the Creator, followed by performance and compatibility testing.
+- Creator V2.0.4 performance and compatibility testing.
 - Video/GIF support.
 - Future GIF and sticker discovery and creation features.
 
