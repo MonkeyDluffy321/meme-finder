@@ -123,19 +123,15 @@ def layout_caption(caption: Caption, size, font=None):
     return CaptionLayout(caption.id, clip_box, tuple(lines), overflow)
 
 
-def _draw_image_layer(canvas, layer):
+def image_layer_tile(layer, size):
     """Fit first, rotate the box about its center, then clip to the canvas.
 
     Contain padding is transparent. Source alpha follows shared upload policy
     (flattened on white); opacity applies to the whole fitted source. ImageOps.fit
     center-crops without allocating an enormous intermediate for extreme ratios.
     """
-    if layer.opacity == 0:
-        return
-    width = max(1, math.floor(layer.width * canvas.width))
-    height = max(1, math.floor(layer.height * canvas.height))
-    x = math.floor(layer.x * canvas.width)
-    y = math.floor(layer.y * canvas.height)
+    width = max(1, math.floor(layer.width * size[0]))
+    height = max(1, math.floor(layer.height * size[1]))
     with Image.open(BytesIO(layer.image_png)) as source:
         if layer.fit == "cover":
             tile = ImageOps.fit(source, (width, height), method=Image.Resampling.LANCZOS).convert("RGBA")
@@ -147,15 +143,38 @@ def _draw_image_layer(canvas, layer):
             tile.paste(fitted, ((width - fitted.width) // 2, (height - fitted.height) // 2))
     if layer.rotation:
         tile = tile.rotate(layer.rotation, resample=Image.Resampling.BICUBIC, expand=True)
-    x -= (tile.width - width) // 2
-    y -= (tile.height - height) // 2
     if layer.opacity != 100:
         tile.putalpha(tile.getchannel("A").point([round(i * layer.opacity / 100) for i in range(256)]))
+    return tile, -((tile.width - width) // 2), -((tile.height - height) // 2)
+
+
+def _draw_image_layer(canvas, layer):
+    if layer.opacity == 0:
+        return
+    tile, dx, dy = image_layer_tile(layer, canvas.size)
+    x = math.floor(layer.x * canvas.width) + dx
+    y = math.floor(layer.y * canvas.height) + dy
     left, top = max(0, x), max(0, y)
     right, bottom = min(canvas.width, x + tile.width), min(canvas.height, y + tile.height)
     if right > left and bottom > top:
         visible = tile.crop((left - x, top - y, right - x, bottom - y))
         canvas.paste(visible, (left, top), visible)
+
+
+def caption_tile(caption, layout, font):
+    """Rasterize a laid-out caption, bounding the bitmap to the canvas and text."""
+    x, y, right, bottom = layout.clip_box
+    height = max((line.y - y + line.height for line in layout.lines), default=0)
+    layer = Image.new("RGBA", (right - x, min(bottom - y, max(1, height))))
+    draw = ImageDraw.Draw(layer)
+    for line in layout.lines:
+        if not line.text or line.y >= bottom:
+            continue
+        left, top, _, _ = _bbox(line.text, font, caption.outline_width)
+        draw.text((line.x - x - left, line.y - y - top), line.text, font=font,
+                  fill=caption.fill_color, stroke_fill=caption.outline_color,
+                  stroke_width=caption.outline_width)
+    return layer
 
 
 def render_draft(draft: CreatorDraft):
@@ -185,16 +204,7 @@ def render_draft(draft: CreatorDraft):
             x, y, right, bottom = layout.clip_box
             if right <= x or bottom <= y:
                 continue
-            # Allocate only the visible region, never a text-sized unbounded image.
-            layer = Image.new("RGBA", (right - x, bottom - y))
-            draw = ImageDraw.Draw(layer)
-            for line in layout.lines:
-                if not line.text or line.y >= bottom:
-                    continue
-                left, top, _, _ = _bbox(line.text, font, caption.outline_width)
-                draw.text((line.x - x - left, line.y - y - top), line.text, font=font,
-                          fill=caption.fill_color, stroke_fill=caption.outline_color,
-                          stroke_width=caption.outline_width)
+            layer = caption_tile(caption, layout, font)
             canvas.paste(layer, (x, y), layer)
         output = BytesIO()
         canvas.save(output, format="PNG")

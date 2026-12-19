@@ -1,6 +1,21 @@
 # Meme Finder — Project Status
 
-Last updated: 15 December 2026
+Last updated: 19 December 2026
+
+## Creator 2.0 checkpoint — 19 December 2026
+
+Branch `feature/creator-v2`.
+
+| Milestone | Verified result |
+|---|---|
+| Creator V2.0.1 | Implemented the canvas adapter for validated drag events against the immutable draft. All 40 adapter tests passed. |
+| Creator V2.0.2 | Implemented interactive dragging for captions and image layers with locally bundled Konva.js 10.0.0 (MIT). The existing slider editor and canvas position controls stay synchronized in both directions. Pillow remains the authoritative renderer for the committed preview and PNG export. |
+| Functional verification | The real desktop Chrome drag test and all eight manual functional checks passed. |
+| Full regression | 644 tests and 1,437 subtests passed in 151.67 seconds, with zero failures. |
+
+Drag positions snap to a 1% grid. Mobile touch testing is pending, peak memory
+consumption has not been measured, and older Streamlit compatibility requires
+further verification.
 
 ## Launch checkpoint — 15 December 2026
 

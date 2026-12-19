@@ -1,6 +1,28 @@
 # Meme Finder — Development Roadmap
 
-Last updated: 15 December 2026
+Last updated: 19 December 2026
+
+## Creator 2.0 checkpoint and next milestones — 19 December 2026
+
+The initial public launch remains the priority. Meme Finder is primarily a
+portfolio project focused on finding, explaining and creating memes. Competing
+directly with general-purpose AI chatbots is outside its product goals.
+
+On `feature/creator-v2`, the V2.0.1 canvas adapter passed all 40 tests. V2.0.2
+delivered caption and image-layer dragging with two-way slider synchronization
+and Pillow PNG export. The desktop Chrome drag test and all eight manual checks
+passed. See the [project status](PROJECT_STATUS.md) for the full regression result.
+
+| Planned Creator version | Work |
+|---|---|
+| V2.0.3 | Add visual resizing and rotation. |
+| V2.0.4 | Test performance and compatibility, including mobile touch, peak memory consumption and older Streamlit versions. |
+| V2.1 | Add undo/redo and layer management. |
+| V2.2 | Improve cropping and export. |
+
+Future creation features include AI-powered meme creation, automatic captions,
+intelligent template selection and prompt-to-meme generation. Future explanation
+work includes Video Meme Explainer and advanced contextual meme understanding.
 
 ## Launch checkpoint — 15 December 2026
 
@@ -374,11 +396,11 @@ Documentation should explain:
 
 ## Later capability tracks
 
-These remain valid future Meme Finder features, but they are not current work.
+The Creator track is underway. The GIF, sticker and video tracks remain future work.
 
 ### Creator 2.0
 
-Planned improvements:
+Original scope, with current progress recorded in the 19 December checkpoint:
 - text positioning
 - resizing
 - multiple text layers

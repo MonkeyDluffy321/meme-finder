@@ -1,13 +1,17 @@
 """Standalone, session-local creator UI. No discovery, AI or database calls."""
 
+from dataclasses import replace
 from hashlib import sha256
 from io import BytesIO
 
 import streamlit as st
+from streamlit.errors import StreamlitAPIException
 
 from utils.creator import (CreatorDraft, CreatorError, MAX_CAPTIONS, MAX_TEXT_LENGTH,
                            MIN_FONT_SIZE, MAX_FONT_SIZE, MAX_OUTLINE_WIDTH, MAX_IMAGE_LAYERS)
 from utils.rendering import render_draft, RenderingError
+from utils.creator_canvas import CanvasEditor
+from utils import creator_component
 
 
 def open_creator():
@@ -29,6 +33,7 @@ def open_template_creator(template, preview):
 
 def close_creator():
     st.session_state.creator_active = False
+    _release_canvas()
 
 
 def clear_creator():
@@ -43,6 +48,57 @@ def clear_creator():
 def _invalidate_render():
     for key in ("creator_render", "creator_render_key"):
         st.session_state.pop(key, None)
+
+
+def _release_canvas():
+    for key in ("creator_canvas_editor", "creator_canvas_tiles", "creator_canvas_feedback",
+                "creator_canvas_resync"):
+        st.session_state.pop(key, None)
+
+
+def _canvas_drag(widget_key):
+    state = st.session_state
+    editor = state.get("creator_canvas_editor")
+    if (editor is None or not state.get("creator_canvas_mode") or not state.get("creator_active")
+            or state.get("creator_errors") or state.get("creator_image_pending")
+            or widget_key != "creator_canvas_" + editor.draft_token):
+        return
+    editor = replace(editor, draft=state.creator_draft)
+    event = state.get(widget_key, {}).get("drag")
+    try:
+        updated = editor.apply_drag(event)
+    except CreatorError as error:
+        state.creator_canvas_feedback = str(error)
+        state.creator_canvas_resync = state.get("creator_canvas_resync", 0) + 1
+        return
+    state.creator_canvas_editor = updated
+    if updated.draft is editor.draft:
+        return
+    state.creator_draft = updated.draft
+    for field in ("x", "y"):
+        value = event[field] * 100.0
+        if event["kind"] == "caption":
+            state[caption_key(event["id"], field)] = value
+        else:
+            key = image_key(event["id"], field)
+            state[key] = state[key + "_number"] = value
+    _invalidate_render()
+
+
+def _show_canvas(draft):
+    state = st.session_state
+    editor = state.get("creator_canvas_editor")
+    editor = CanvasEditor(draft) if editor is None else replace(editor, draft=draft)
+    state.creator_canvas_editor = editor
+    key = "creator_canvas_" + editor.draft_token
+    if message := state.pop("creator_canvas_feedback", None):
+        st.caption(message)
+    try:
+        data = creator_component.scene(editor, state.setdefault("creator_canvas_tiles", {}))
+        data["resync"] = state.get("creator_canvas_resync", 0)
+        creator_component.component()(key=key, data=data, on_drag_change=lambda: _canvas_drag(key))
+    except (OSError, RuntimeError, ValueError, StreamlitAPIException):
+        st.warning("Canvas unavailable. Use the position sliders.")
 
 
 def _upload_changed():
@@ -103,6 +159,7 @@ def _accept_upload(uploaded):
     if digest == st.session_state.get("creator_source_digest"):
         return
     # Remove former output/widgets before accepting a replacement, even on failure.
+    _release_canvas()
     _invalidate_render()
     image_epoch = st.session_state.get("creator_image_epoch", 0) + 1
     for key in list(st.session_state):
@@ -321,6 +378,10 @@ def render_creator():
             st.caption(f"{draft.width} × {draft.height} pixels")
 
     with st.container(key="creator_editor"):
+        canvas_mode = creator_component.available() and st.toggle(
+            "Drag on canvas", key="creator_canvas_mode")
+        if not canvas_mode:
+            _release_canvas()
         controls, preview = st.columns([1, 1.4], gap="large")
         with controls:
             st.subheader("Images")
@@ -369,6 +430,8 @@ def render_creator():
                 st.session_state.creator_render = result
                 st.session_state.creator_render_key = render_key
             result = st.session_state.creator_render
+            if canvas_mode:
+                _show_canvas(draft)
             st.image(BytesIO(result.png), use_container_width=True)
             if result.overflow_caption_ids:
                 affected = ", ".join(f"Caption {cid}" for cid in result.overflow_caption_ids)

@@ -1,5 +1,21 @@
 # Meme Finder
 
+## Creator 2.0 checkpoint — 19 December 2026
+
+On `feature/creator-v2`, Creator V2.0.2 lets you select and drag captions and image
+layers. Enable **Drag on canvas** in the Creator, then release an object to update
+its position controls. Moving a slider also moves the object on the canvas. The
+existing slider editor remains available. The canvas uses a local, MIT-licensed
+bundle of Konva.js 10.0.0. Pillow renders the committed preview and exports the PNG.
+
+All 40 Creator V2.0.1 canvas adapter tests passed. The desktop Chrome drag test
+and all eight manual functional checks passed. The full regression run passed
+644 tests and 1,437 subtests in 151.67 seconds with zero failures.
+
+Drags snap to a 1% grid. Mobile touch testing, peak memory measurement and
+verification on older Streamlit versions remain open. The initial public launch
+remains the priority. See the [development roadmap](docs/ROADMAP.md).
+
 ## Launch checkpoint — 15 December 2026
 
 V2.2 remains the stable explanation engine for the initial launch. Priorities are
@@ -502,7 +518,7 @@ local automated tests separately cover application behavior with mocked services
 
 ## Future roadmap
 
-- Creator 2.0 improvements to existing meme creation and remixing.
+- Visual resizing and rotation for the Creator, followed by performance and compatibility testing.
 - Video/GIF support.
 - Future GIF and sticker discovery and creation features.
 
