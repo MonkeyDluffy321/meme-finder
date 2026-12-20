@@ -21,6 +21,64 @@ export default function render({ parentElement, data, setTriggerValue }) {
     const controls = new K.Group();
     const nodes = [];
     let active = true, pending = false, selected;
+    let touch = false, interrupted = false, pointerId = null;
+    const listeners = new AbortController();
+
+    function interrupt() {
+        if (pointerId === null || pending) return;
+        interrupted = true;
+        pointerId = null;
+        if (!selected) return;
+        const { group, item, box, sprite, startX, startY } = selected;
+        // Konva also tracks presses that have not crossed its drag threshold yet.
+        for (const node of [group, ...controls.getChildren()]) {
+            node.draggable(false);
+            node.draggable(true);
+        }
+        group.position({ x: startX, y: startY });
+        group.rotation(-(item.rotation || 0));
+        box.width(item.width);
+        if (item.kind === "image") {
+            box.height(item.height);
+            group.offset({ x: item.width/2, y: item.height/2 });
+            fitImage(selected);
+        } else {
+            sprite.getParent().clipWidth(item.width);
+        }
+        positionHandles();
+    }
+
+    const capture = { capture: true, signal: listeners.signal };
+    surface.addEventListener("pointerdown", event => {
+        if (!event.isPrimary) {
+            interrupt();
+            event.stopPropagation();
+            return;
+        }
+        interrupted = false;
+        pointerId = event.pointerId;
+        const useTouch = event.pointerType === "touch";
+        if (touch !== useTouch) {
+            touch = useTouch;
+            // Update the hit canvas before Konva picks the target for this press.
+            layer.drawHit();
+        }
+    }, capture);
+    surface.addEventListener("touchstart", event => {
+        if (event.touches.length > 1 || interrupted) {
+            interrupt();
+            event.stopPropagation();
+        }
+    }, capture);
+    window.addEventListener("pointerup", event => {
+        if (event.pointerId === pointerId) pointerId = null;
+    }, capture);
+    surface.addEventListener("pointercancel", interrupt, capture);
+    surface.addEventListener("lostpointercapture", event => {
+        if (event.pointerId === pointerId) interrupt();
+    }, capture);
+    surface.addEventListener("touchcancel", interrupt, capture);
+    window.addEventListener("blur", interrupt, { signal: listeners.signal });
 
     function bitmap(parent, url, config, loaded) {
         const sprite = new K.Image({ ...config, listening: false });
@@ -43,7 +101,7 @@ export default function render({ parentElement, data, setTriggerValue }) {
     }
 
     function commit(item, operation, geometry) {
-        if (!active || pending) return;
+        if (!active || pending || interrupted) return;
         pending = true;
         layer.listening(false);
         setTriggerValue("drag", { operation, kind: item.kind, id: item.id,
@@ -91,16 +149,24 @@ export default function render({ parentElement, data, setTriggerValue }) {
             fill: operation === "rotate" ? "#ffbd52" : "white", stroke: "#237998", strokeWidth: 2,
             strokeScaleEnabled: false });
         controls.add(handle);
-        let geometry, start, startingAngle;
+        handle.hitFunc((context, shape) => {
+            context.beginPath();
+            context.arc(0, 0, touch ? 22/stage.scaleX() : shape.radius(), 0, Math.PI*2);
+            context.closePath();
+            context.fillStrokeShape(shape);
+        });
+        let geometry, start, startingAngle, grabOffset;
         handle.on("pointerdown", () => {
             start = stage.getRelativePointerPosition();
+            grabOffset = { x: start.x - handle.x(), y: start.y - handle.y() };
             startingAngle = selected.group.rotation();
         });
         handle.on("dragstart", () => { geometry = undefined; });
         handle.on("dragmove", () => {
+            if (interrupted || !start) return;
             const { item, group, box, sprite } = selected;
             const p = stage.getRelativePointerPosition();
-            const dx = p.x - group.x(), dy = p.y - group.y();
+            let dx = p.x - group.x(), dy = p.y - group.y();
             if (operation === "rotate") {
                 const initialDirection = Math.atan2(start.x - group.x(), group.y() - start.y);
                 const change = (Math.atan2(dx, -dy) - initialDirection) * 180 / Math.PI;
@@ -114,6 +180,7 @@ export default function render({ parentElement, data, setTriggerValue }) {
                 geometry = { width };
             } else {
                 // Project the pointer onto the image's local axes and resize about its center.
+                if (touch) { dx -= grabOffset.x; dy -= grabOffset.y; }
                 const a = radians(group.rotation());
                 const width = fraction(2*sx*(dx*Math.cos(a) + dy*Math.sin(a)), data.width, 0.01);
                 const height = fraction(2*sy*(-dx*Math.sin(a) + dy*Math.cos(a)), data.height, 0.01);
@@ -162,7 +229,7 @@ export default function render({ parentElement, data, setTriggerValue }) {
         const sprite = bitmap(content, item.url, { width: item.width, height: item.height,
             opacity: image ? item.opacity/100 : 1 }, () => { if (image) fitImage(node); });
         group.add(box);
-        const node = { item, group, box, sprite };
+        const node = { item, group, box, sprite, startX, startY };
         nodes.push(node);
         picker.add(new Option(item.kind + " " + item.id, item.kind + item.id));
         group.on("pointerdown dragstart", () => select(node));
@@ -193,6 +260,7 @@ export default function render({ parentElement, data, setTriggerValue }) {
     host.dispose = () => {
         if (!active) return;
         active = false;
+        listeners.abort();
         observer.disconnect();
         stage.destroy();
         host.remove();

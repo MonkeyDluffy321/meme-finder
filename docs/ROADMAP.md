@@ -2,6 +2,22 @@
 
 Last updated: 20 December 2026
 
+## Creator V2.0.4 checkpoint — 20 December 2026
+
+V2.0.4 completed the performance audit, image normalization and preview
+optimizations, mobile touch work, and compatibility verification. Desktop
+Chrome, Chrome touch emulation and the slider fallback passed. Physical
+phones and older Streamlit versions still need verification.
+
+The 768 MiB available-memory cutoff stopped the single-process run. All
+675 tests and 1,468 subtests passed with zero failures across nine sequential
+batches. See [checkpoint measurements and limitations](PROJECT_STATUS.md).
+
+**Next Creator milestone: V2.1 — undo/redo and layer management.** V2.2
+follows with cropping and export improvements. The initial public launch
+remains the project priority. Longer-term goals include **Video Meme Finder**,
+**Video Meme Explainer**, **Video Meme Creator** and **AI-powered Meme Creator**.
+
 ## Creator V2.0.3 checkpoint — 20 December 2026
 
 V2.0.3 delivered visual image resizing and rotation and caption wrap-width

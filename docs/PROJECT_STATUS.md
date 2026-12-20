@@ -2,6 +2,83 @@
 
 Last updated: 20 December 2026
 
+## Creator V2.0.4 checkpoint — 20 December 2026
+
+Branch `feature/creator-v2-performance`. All four stages completed on the
+8 GB Windows laptop. The next Creator milestone is **V2.1 — undo/redo and
+layer management**.
+
+### Stage 1 — Performance audit
+
+The audit traced two costs to each committed image edit. The model normalized
+the edited image again, and Pillow decoded and fitted every visible overlay.
+The Python baseline used 800 × 600 solid-color PNGs and eight edits per
+operation. Peak Python working set reached 33.6 MiB with 10 captions and
+8 images. End-to-end handle-release latency, browser memory during editing
+and repeat image transfers remain unmeasured.
+
+### Stage 2 — Model and committed preview optimization
+
+**2A.** Uploads and replacements still undergo validation and normalization.
+Geometry, opacity and fit edits reuse immutable PNG bytes and their digest.
+Across both draft sizes, median model update times fell from 12.8–16.2 ms
+to 0.2–0.3 ms. Pillow rendering was timed separately.
+
+**2B.** The session-local cache retains one fitted RGBA tile per visible
+layer within an 8 MiB pixel budget. Moving a layer reuses its tile. Changes
+to image content, canvas or layer dimensions, fit, rotation or opacity
+invalidate it. Oversized tiles are rendered without retention. Tests verified
+byte-identical cached previews and uncached PNG exports.
+
+The table shows uncached → cached render times in milliseconds, using the
+median of three round medians. Each round used fresh Python processes and
+eight edits per operation. The second fixture used seeded RGB noise.
+
+| 800 × 600 fixture | Captions / images | Position | Resize | Rotation | Peak Python working set (MiB) |
+|---|---|---:|---:|---:|---:|
+| Solid | 1 / 1 | 20.3 → 15.9 | 22.5 → 34.7 | 34.9 → 41.1 | 32.3 → 32.8 |
+| Solid | 10 / 8 | 97.8 → 30.6 | 112.0 → 42.2 | 108.8 → 48.0 | 32.5 → 34.3 |
+| Textured | 1 / 1 | 116.3 → 105.2 | 121.1 → 117.8 | 117.0 → 116.6 | 38.5 → 38.6 |
+| Textured | 10 / 8 | 259.3 → 117.2 | 288.4 → 134.6 | 259.3 → 131.4 | 47.5 → 49.1 |
+
+Maximum-layer runs reused 170 of 192 tiles and cut render times by 49–69%.
+Single-layer runs reused 9 of 24 tiles. Solid-image resize and rotation
+were slower. After releasing cached drafts and collecting garbage, median
+working sets ranged from 25.3 to 25.5 MiB. Temporary Pillow buffers and PNGs
+consume additional memory beyond the tile budget. Photographs and maximum
+resolution remain unbenchmarked.
+
+### Stage 3 — Mobile touch and desktop mouse
+
+Touch targets grew to 44 CSS pixels while visible handles kept their 10-pixel
+diameter. Chrome touch emulation passed at 360, 390 and 414 CSS-pixel widths
+across the gesture sequence. Checks covered cancellation and recovery,
+canvas bounds, aspect ratio and scrolling inside and outside the canvas.
+Both touch and desktop mouse runs passed caption and image dragging, control
+synchronization, caption width adjustment, independent image resizing,
+rotation and rotated resizing. The successful sequential run in one Chrome
+session reached a minimum of 1,012 MiB available. Physical phones remain untested.
+
+### Stage 4 — Compatibility and final verification
+
+Streamlit 1.63.0 exposed the v2 component API. With that API hidden in AppTest,
+Creator omitted the canvas toggle and supported caption and image edits,
+slider and numeric synchronization, matching preview and download bytes,
+and clearing a populated cache. The declared range is `streamlit>=1.40,<2`.
+Older releases remain untested. Streamlit warned that `use_container_width`
+is deprecated. Check minimum-version support before migrating to `width="stretch"`.
+
+Clearing or replacing the draft, leaving Creator, logging out or account
+expiry releases the fitted cache. Leaving Creator preserves the draft for
+return visits. Streamlit can retain disconnected sessions for reconnection.
+Its default timeout is 120 seconds. Actual release timing remains unmeasured.
+
+The single-process regression stopped at 17% when available RAM fell to
+701 MiB, below the 768 MiB safety cutoff. The complete suite then passed in
+**nine sequential batches with 675 tests, 1,468 subtests and zero failures**.
+The lowest sampled available memory during the batches was 1,791 MiB.
+`git diff --check` passed.
+
 ## Creator V2.0.3 checkpoint — 20 December 2026
 
 Branch `feature/creator-v2-transforms`. Image layers now have corner handles for

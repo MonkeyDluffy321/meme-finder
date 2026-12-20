@@ -5,6 +5,7 @@ Width controls wrapping, not scaling. Caption order is paint order. Operations
 return a new draft and never modify a caller's existing draft.
 """
 
+from copy import copy
 from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from io import BytesIO
@@ -119,6 +120,17 @@ class ImageLayer:
     def __post_init__(self):
         if type(self.id) is not int or self.id < 1:
             raise CreatorError("Image IDs must be positive integers.")
+        self._validate_settings()
+        if not isinstance(self.image_png, bytes):
+            raise CreatorError("Choose valid image bytes.")
+        try:
+            normalized = validate_upload(self.image_png).preview
+        except UploadError as error:
+            raise CreatorError(str(error)) from None
+        object.__setattr__(self, "image_png", normalized)
+        object.__setattr__(self, "digest", sha256(normalized).hexdigest())
+
+    def _validate_settings(self):
         label = self.source_label
         if (not isinstance(label, str) or not label.strip() or len(label) > 200
                 or any(ord(c) < 32 or 127 <= ord(c) < 160 or c in "/\\:" for c in label)):
@@ -132,14 +144,6 @@ class ImageLayer:
         if self.fit not in ("contain", "cover"):
             raise CreatorError("Choose contain or cover for the image fit.")
         _integer(self.opacity, 0, 100, "Opacity")
-        if not isinstance(self.image_png, bytes):
-            raise CreatorError("Choose valid image bytes.")
-        try:
-            normalized = validate_upload(self.image_png).preview
-        except UploadError as error:
-            raise CreatorError(str(error)) from None
-        object.__setattr__(self, "image_png", normalized)
-        object.__setattr__(self, "digest", sha256(normalized).hexdigest())
 
 
 @dataclass(frozen=True)
@@ -242,7 +246,13 @@ class CreatorDraft:
     def update_image_layer(self, layer_id, **settings):
         layer = self._find_image(layer_id)
         _check_image_settings(settings)
-        return self._replace_image(replace(layer, **settings))
+        # Allowed settings exclude identity, source bytes and digest. Only mutate
+        # the new copy, and validate it before publishing it in the next draft.
+        updated = copy(layer)
+        for name, value in settings.items():
+            object.__setattr__(updated, name, value)
+        updated._validate_settings()
+        return self._replace_image(updated)
 
     def replace_image_layer(self, layer_id, content, *, source_label=None):
         layer = self._find_image(layer_id)
