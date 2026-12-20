@@ -1,7 +1,7 @@
 """Pure Pillow layout and in-memory export for creator drafts.
 
 Uses Pillow's embedded scalable Aileron Regular via load_default(size=...).
-No OS font lookup, downloads, user-content caches or file writes. Pillow ships
+No OS font lookup, downloads, global user-content caches or file writes. Pillow ships
 the font; we do not copy or redistribute a separate font asset.
 Font provenance: PIL/ImageFont.py, load_default; Aileron by dot colon
 (https://dotcolon.net/fonts/aileron). The embedded font's copyright name-table
@@ -148,10 +148,42 @@ def image_layer_tile(layer, size):
     return tile, -((tile.width - width) // 2), -((tile.height - height) // 2)
 
 
-def _draw_image_layer(canvas, layer):
+class FittedTileCache:
+    """One committed-preview session. Retain at most one RGBA tile per live layer."""
+
+    MAX_BYTES = 8 * 1024 * 1024
+
+    def __init__(self):
+        self._tiles = {}
+
+    @property
+    def retained_bytes(self):
+        return sum(tile.width * tile.height * 4 for _, (tile, _, _) in self._tiles.values())
+
+    def prune(self, layers):
+        visible = {layer.id for layer in layers if layer.opacity}
+        for layer_id in self._tiles.keys() - visible:
+            del self._tiles[layer_id]
+
+    def fitted(self, layer, size):
+        key = (layer.digest, size, layer.width, layer.height, layer.fit, layer.rotation, layer.opacity)
+        entry = self._tiles.get(layer.id)
+        if entry is not None:
+            if entry[0] == key:
+                return entry[1]
+            del self._tiles[layer.id]
+        result = image_layer_tile(layer, size)
+        tile = result[0]
+        if self.retained_bytes + tile.width * tile.height * 4 <= self.MAX_BYTES:
+            self._tiles[layer.id] = key, result
+        return result
+
+
+def _draw_image_layer(canvas, layer, cache):
     if layer.opacity == 0:
         return
-    tile, dx, dy = image_layer_tile(layer, canvas.size)
+    tile, dx, dy = (image_layer_tile(layer, canvas.size) if cache is None
+                    else cache.fitted(layer, canvas.size))
     x = math.floor(layer.x * canvas.width) + dx
     y = math.floor(layer.y * canvas.height) + dy
     left, top = max(0, x), max(0, y)
@@ -177,7 +209,7 @@ def caption_tile(caption, layout, font):
     return layer
 
 
-def render_draft(draft: CreatorDraft):
+def render_draft(draft: CreatorDraft, *, tile_cache=None):
     """Render from pristine RGB pixels and return the exact preview/export PNG.
 
     Images paint in list order below all captions. Later captions paint over
@@ -191,8 +223,10 @@ def render_draft(draft: CreatorDraft):
             source.load()
             canvas = Image.new("RGB", source.size)
             canvas.paste(source)
+        if tile_cache is not None:
+            tile_cache.prune(draft.image_layers)
         for layer in draft.image_layers:
-            _draw_image_layer(canvas, layer)
+            _draw_image_layer(canvas, layer, tile_cache)
         overflow = []
         for caption in draft.captions:
             if not caption.text.strip():

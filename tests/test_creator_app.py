@@ -156,12 +156,15 @@ class CreatorAppTests(unittest.TestCase):
 
     def test_clear_rotates_widgets_and_removes_outputs(self):
         app = self.app()
+        self.assertIsNot(app.session_state["creator_fitted_tiles"],
+                         self.app().session_state["creator_fitted_tiles"])
         app.text_area(key=self.key(app, "text")).set_value("Private caption").run()
         app.button(key="creator_clear").click().run()
         self.assertEqual(app.session_state["creator_generation"], 1)
         self.assertNotIn("creator_draft", app.session_state)
         self.assertNotIn("creator_render", app.session_state)
         self.assertNotIn("creator_render_key", app.session_state)
+        self.assertNotIn("creator_fitted_tiles", app.session_state)
         self.assertFalse(app.get("download_button"))
         self.assertFalse(any(key.startswith("creator_caption_") for key in app.session_state.filtered_state))
         self.assertEqual(self.uploader.call_args.kwargs["key"], "creator_upload_1")
@@ -185,11 +188,13 @@ class CreatorAppTests(unittest.TestCase):
         app = self.app()
         app.text_area(key=self.key(app, "text")).set_value("Old text").run()
         previous = app.session_state["creator_render"].png
+        previous_tiles = app.session_state["creator_fitted_tiles"]
         self.files["creator_upload_0"] = upload("blue", (200, 100))
         app.run()
         self.assertEqual(app.text_area(key=self.key(app, "text")).value, "")
         self.assertEqual(app.session_state["creator_render"].width, 200)
         self.assertNotEqual(app.session_state["creator_render"].png, previous)
+        self.assertIsNot(app.session_state["creator_fitted_tiles"], previous_tiles)
         self.assertFalse(app.exception)
 
     def test_invalid_upload_discards_former_preview_and_keeps_error_on_rerun(self):
@@ -199,6 +204,7 @@ class CreatorAppTests(unittest.TestCase):
         self.assertTrue(app.error)
         self.assertNotIn("creator_draft", app.session_state)
         self.assertNotIn("creator_render", app.session_state)
+        self.assertNotIn("creator_fitted_tiles", app.session_state)
         self.assertFalse(app.get("download_button"))
         app.run()
         self.assertTrue(app.error)

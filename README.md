@@ -1,5 +1,22 @@
 # Meme Finder
 
+## Creator V2.0.4 checkpoint — 20 December 2026
+
+Enable **Edit on canvas** to drag captions and images, resize or rotate images,
+and adjust caption wrap width. Touch handles now have a 44 CSS-pixel target
+around the same small visible dot. If canvas support is unavailable, use the
+sliders and numeric controls to edit the draft and download the PNG.
+
+Creator reuses validated image bytes during edits and keeps up to 8 MiB of
+fitted image pixels per session. With 10 captions and 8 images, repeated
+Python benchmarks measured 49–69% shorter preview render times. Desktop Chrome
+and Chrome touch emulation passed. Physical phone testing is still pending.
+
+The 768 MiB available-memory cutoff stopped the single-process regression.
+Across nine sequential batches, **675 tests and 1,468 subtests passed with
+zero failures**. See the [benchmark and compatibility results](docs/PROJECT_STATUS.md)
+and the [V2.1 plan for undo/redo and layer management](docs/ROADMAP.md).
+
 ## Creator V2.0.3 checkpoint — 20 December 2026
 
 On `feature/creator-v2-transforms`, enable **Edit on canvas** and select an image.

@@ -9,7 +9,7 @@ from streamlit.errors import StreamlitAPIException
 
 from utils.creator import (CreatorDraft, CreatorError, MAX_CAPTIONS, MAX_TEXT_LENGTH,
                            MIN_FONT_SIZE, MAX_FONT_SIZE, MAX_OUTLINE_WIDTH, MAX_IMAGE_LAYERS)
-from utils.rendering import render_draft, RenderingError
+from utils.rendering import FittedTileCache, render_draft, RenderingError
 from utils.creator_canvas import CanvasEditor
 from utils import creator_component
 
@@ -33,6 +33,7 @@ def open_template_creator(template, preview):
 
 def close_creator():
     st.session_state.creator_active = False
+    st.session_state.pop("creator_fitted_tiles", None)
     _release_canvas()
 
 
@@ -161,6 +162,7 @@ def _accept_upload(uploaded):
     if digest == st.session_state.get("creator_source_digest"):
         return
     # Remove former output/widgets before accepting a replacement, even on failure.
+    st.session_state.pop("creator_fitted_tiles", None)
     _release_canvas()
     _invalidate_render()
     image_epoch = st.session_state.get("creator_image_epoch", 0) + 1
@@ -427,7 +429,8 @@ def render_creator():
             if st.session_state.get("creator_render_key") != render_key:
                 _invalidate_render()
                 try:
-                    result = render_draft(draft)
+                    tiles = st.session_state.setdefault("creator_fitted_tiles", FittedTileCache())
+                    result = render_draft(draft, tile_cache=tiles)
                 except RenderingError as error:
                     st.error(str(error))
                     return

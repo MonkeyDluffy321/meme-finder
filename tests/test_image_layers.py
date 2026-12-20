@@ -3,11 +3,13 @@
 from dataclasses import FrozenInstanceError, replace
 from io import BytesIO
 import unittest
+from unittest.mock import patch
 
 from PIL import Image, ImageChops, PngImagePlugin
 
 from utils.creator import CreatorDraft, CreatorError, ImageLayer, MAX_IMAGE_LAYERS
-from utils.rendering import render_draft, export_png
+from utils.rendering import FittedTileCache, image_layer_tile, render_draft, export_png
+from utils.uploads import validate_upload
 
 
 def picture(color="blue", size=(100, 100), metadata=False):
@@ -59,6 +61,7 @@ class ImageLayerModelTests(unittest.TestCase):
         self.assertEqual(len(draft.remove_image_layer(1).add_image_layer(picture()).image_layers), 8)
 
     def test_invalid_ranges(self):
+        added = self.draft.add_image_layer(picture())
         cases = {"x": [-1.1, 1.1, True, float("nan")], "y": [float("inf"), "0"],
                  "width": [0, -1, 1.1, None], "height": [0, 2, False],
                  "rotation": [-181, 181, float("nan"), True],
@@ -68,6 +71,38 @@ class ImageLayerModelTests(unittest.TestCase):
             for value in values:
                 with self.subTest(field=field, value=value), self.assertRaises(CreatorError):
                     self.draft.add_image_layer(picture(), **{field: value})
+                with self.subTest(edit=field, value=value), self.assertRaises(CreatorError):
+                    added.update_image_layer(1, **{field: value})
+
+    def test_geometry_reuses_validated_upload_and_matches_fresh_export(self):
+        raw = picture(size=(120, 60), metadata=True)
+        settings = dict(x=0.2, y=0.3, width=0.45, height=0.55,
+                        rotation=27, opacity=65, fit="cover")
+        expected = export_png(self.draft.add_image_layer(raw, **settings))
+        with patch("utils.creator.validate_upload", wraps=validate_upload) as normalize:
+            added = self.draft.add_image_layer(raw)
+            edited = added
+            for name, value in settings.items():
+                edited = edited.update_image_layer(1, **{name: value})
+            normalize.assert_called_once_with(raw)
+        self.assertIs(edited.image_layers[0].image_png, added.image_layers[0].image_png)
+        self.assertEqual(edited.image_layers[0].digest, added.image_layers[0].digest)
+        self.assertEqual(edited.revision, added.revision + len(settings))
+        self.assertEqual(render_draft(edited).png, expected)
+        self.assertEqual(export_png(edited), expected)
+
+    def test_replacement_and_invalid_uploads_use_validator(self):
+        added = self.draft.add_image_layer(picture())
+        raw = picture("red", metadata=True)
+        with patch("utils.creator.validate_upload", wraps=validate_upload) as normalize:
+            replaced = added.replace_image_layer(1, raw)
+            normalize.assert_called_once_with(raw)
+            self.assertNotIn(b"PRIVATE", replaced.image_layers[0].image_png)
+            with self.assertRaises(CreatorError):
+                added.add_image_layer(b"bad")
+            with self.assertRaises(CreatorError):
+                added.replace_image_layer(1, b"bad")
+            self.assertEqual(normalize.call_count, 3)
 
     def test_replacement_preserves_id_order_and_placement(self):
         draft = self.draft.add_image_layer(picture(), x=-0.2, opacity=30, rotation=20)
@@ -127,6 +162,45 @@ class ImageLayerModelTests(unittest.TestCase):
 class ImageLayerRenderingTests(unittest.TestCase):
     def setUp(self):
         self.draft = CreatorDraft.from_bytes(picture("gray", (200, 200)))
+
+    def test_fitted_cache_hits_invalidation_and_export_parity(self):
+        draft = self.draft.add_image_layer(picture(size=(100, 60)))
+        cache = FittedTileCache()
+
+        def check(expected_fits):
+            with patch("utils.rendering.image_layer_tile", wraps=image_layer_tile) as fit:
+                preview = render_draft(draft, tile_cache=cache)
+                self.assertEqual(fit.call_count, expected_fits)
+            self.assertEqual(preview.png, export_png(draft))
+
+        check(1)
+        draft = draft.update_image_layer(1, x=-0.1, y=0.4)
+        check(0)
+        for settings in (dict(width=0.5), dict(height=0.4), dict(rotation=31),
+                         dict(opacity=60), dict(fit="cover")):
+            draft = draft.update_image_layer(1, **settings)
+            check(1)
+        draft = draft.replace_image_layer(1, picture("red"))
+        check(1)
+        draft = replace(draft, base_png=picture("gray", (110, 90)))
+        check(1)
+        draft = draft.update_image_layer(1, opacity=0)
+        check(0)
+        self.assertEqual(cache.retained_bytes, 0)
+
+    def test_fitted_cache_budget_and_removal(self):
+        draft = self.draft.add_image_layer(picture()).add_image_layer(picture("red"))
+        cache = FittedTileCache()
+        cache.MAX_BYTES = 60 * 60 * 4  # Room for exactly one default-size tile.
+        render_draft(draft, tile_cache=cache)
+        expected = export_png(draft)
+        with patch("utils.rendering.image_layer_tile", wraps=image_layer_tile) as fit:
+            self.assertEqual(render_draft(draft, tile_cache=cache).png, expected)
+            self.assertEqual(fit.call_count, 1)
+        self.assertEqual(cache.retained_bytes, cache.MAX_BYTES)
+        draft = draft.remove_image_layer(1).update_image_layer(2, rotation=45)
+        render_draft(draft, tile_cache=cache)
+        self.assertEqual(cache.retained_bytes, 0)
 
     def test_single_layer_position_dimensions_and_png(self):
         draft = self.draft.add_image_layer(picture(), x=0.25, y=0.25, width=0.5, height=0.5)
