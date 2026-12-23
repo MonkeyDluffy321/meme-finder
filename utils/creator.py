@@ -115,6 +115,7 @@ class ImageLayer:
     rotation: float = 0.0
     fit: str = "contain"
     opacity: int = 100
+    visible: bool = True
     digest: str = field(init=False)
 
     def __post_init__(self):
@@ -144,6 +145,8 @@ class ImageLayer:
         if self.fit not in ("contain", "cover"):
             raise CreatorError("Choose contain or cover for the image fit.")
         _integer(self.opacity, 0, 100, "Opacity")
+        if type(self.visible) is not bool:
+            raise CreatorError("Image visibility must be true or false.")
 
 
 @dataclass(frozen=True)
@@ -235,6 +238,10 @@ class CreatorDraft:
                     return caption
         raise CreatorError("That caption no longer exists.")
 
+    @property
+    def visible_image_layers(self):
+        return tuple(layer for layer in self.image_layers if layer.visible)
+
     def add_image_layer(self, content, **settings):
         if len(self.image_layers) >= MAX_IMAGE_LAYERS:
             raise CreatorError(f"Use at most {MAX_IMAGE_LAYERS} image layers.")
@@ -242,6 +249,26 @@ class CreatorDraft:
         layer = ImageLayer(self.next_image_id, content, **settings)
         return replace(self, image_layers=(*self.image_layers, layer),
                        next_image_id=self.next_image_id + 1, revision=self.revision + 1)
+
+    def duplicate_image_layer(self, layer_id):
+        if len(self.image_layers) >= MAX_IMAGE_LAYERS:
+            raise CreatorError(f"Use at most {MAX_IMAGE_LAYERS} image layers.")
+        original = self._find_image(layer_id)
+
+        def offset(position, extent):
+            end = 1 - extent
+            # Step inward near the far edge and bring off-canvas boxes back in.
+            step = 0.04 if position + 0.04 <= end or position < end / 2 else -0.04
+            return min(end, max(0.0, round(position + step, 10)))
+
+        duplicate = copy(original)  # Keep the validated PNG and digest by identity.
+        object.__setattr__(duplicate, "id", self.next_image_id)
+        object.__setattr__(duplicate, "x", offset(original.x, original.width))
+        object.__setattr__(duplicate, "y", offset(original.y, original.height))
+        index = self.image_layers.index(original) + 1
+        layers = (*self.image_layers[:index], duplicate, *self.image_layers[index:])
+        return replace(self, image_layers=layers, next_image_id=self.next_image_id + 1,
+                       revision=self.revision + 1)
 
     def update_image_layer(self, layer_id, **settings):
         layer = self._find_image(layer_id)
@@ -264,6 +291,18 @@ class CreatorDraft:
         return replace(self, image_layers=tuple(layer for layer in self.image_layers if layer.id != layer_id),
                        revision=self.revision + 1)
 
+    def move_image_layer(self, layer_id, step):
+        if type(step) is not int or step not in (-1, 1):
+            raise CreatorError("Move an image one layer at a time.")
+        layer = self._find_image(layer_id)
+        layers = list(self.image_layers)
+        index = layers.index(layer)
+        neighbor = index + step
+        if not 0 <= neighbor < len(layers):
+            return self
+        layers[index], layers[neighbor] = layers[neighbor], layer
+        return replace(self, image_layers=tuple(layers), revision=self.revision + 1)
+
     def _find_image(self, layer_id):
         if type(layer_id) is int:
             for layer in self.image_layers:
@@ -277,7 +316,7 @@ class CreatorDraft:
 
 
 def _check_image_settings(settings):
-    allowed = {"source_label", "x", "y", "width", "height", "rotation", "fit", "opacity"}
+    allowed = {"source_label", "x", "y", "width", "height", "rotation", "fit", "opacity", "visible"}
     if any(name not in allowed for name in settings):
         raise CreatorError("Unknown image setting. Use replace_image_layer to change the source.")
 

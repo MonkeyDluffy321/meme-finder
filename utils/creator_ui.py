@@ -11,6 +11,7 @@ from utils.creator import (CreatorDraft, CreatorError, MAX_CAPTIONS, MAX_TEXT_LE
                            MIN_FONT_SIZE, MAX_FONT_SIZE, MAX_OUTLINE_WIDTH, MAX_IMAGE_LAYERS)
 from utils.rendering import FittedTileCache, render_draft, RenderingError
 from utils.creator_canvas import CanvasEditor
+from utils.creator_history import DraftHistory
 from utils import creator_component
 
 
@@ -57,6 +58,46 @@ def _release_canvas():
         st.session_state.pop(key, None)
 
 
+def _commit(updated):
+    state = st.session_state
+    history = state.setdefault("creator_history", DraftHistory())
+    state.creator_draft = history.record(state.creator_draft, updated)
+
+
+def _restore(redo):
+    state = st.session_state
+    history = state.get("creator_history")
+    if history is None:
+        return
+    current = state.creator_draft
+    restored = history.restore(current, redo)
+    if restored is current:
+        return
+    state.creator_draft = restored
+    # Reordering shares every layer object. Keep the canvas and stable widgets
+    # mounted on this path; their values and uploaders still match the draft.
+    if (current.captions == restored.captions and current.image_layers != restored.image_layers
+            and {id(layer) for layer in current.image_layers} == {id(layer) for layer in restored.image_layers}
+            and not state.get("creator_image_pending") and not state.get("creator_errors")):
+        return
+    _release_canvas()
+    _invalidate_render()
+    # Recreate layer widgets from the snapshot. Retire old uploaders so a
+    # replacement file cannot immediately overwrite the restored image.
+    epoch = state.get("creator_image_epoch", 0) + 1
+    for key in list(state):
+        if key.startswith(("creator_caption_", "creator_image_")):
+            del state[key]
+    state.creator_image_epoch = epoch
+    if redo and restored.next_image_id > current.next_image_id:
+        added = next(layer for layer in restored.image_layers if layer.id == current.next_image_id)
+        state.creator_active_layer = added.id
+        if added.visible and any(layer.image_png is added.image_png for layer in current.image_layers):
+            state.creator_image_focus = added.id
+    state.pop("creator_errors", None)
+    state.pop("creator_notice", None)
+
+
 def _canvas_drag(widget_key):
     state = st.session_state
     editor = state.get("creator_canvas_editor")
@@ -66,6 +107,13 @@ def _canvas_drag(widget_key):
         return
     editor = replace(editor, draft=state.creator_draft)
     event = state.get(widget_key, {}).get("drag")
+    if isinstance(event, dict) and event.get("operation") == "select":
+        if (event.get("draft_token") == editor.draft_token
+                and event.get("expected_revision") == editor.draft.revision
+                and type(event.get("id")) is int
+                and any(layer.id == event["id"] for layer in editor.draft.visible_image_layers)):
+            state.creator_active_layer = event["id"]
+        return
     try:
         updated = editor.apply_event(event)
     except CreatorError as error:
@@ -73,9 +121,11 @@ def _canvas_drag(widget_key):
         state.creator_canvas_resync = state.get("creator_canvas_resync", 0) + 1
         return
     state.creator_canvas_editor = updated
+    if event["kind"] == "image":
+        state.creator_active_layer = event["id"]
     if updated.draft is editor.draft:
         return
-    state.creator_draft = updated.draft
+    _commit(updated.draft)
     for field in ("x", "y", "width", "height", "rotation"):
         if field not in event:
             continue
@@ -99,6 +149,8 @@ def _show_canvas(draft):
     try:
         data = creator_component.scene(editor, state.setdefault("creator_canvas_tiles", {}))
         data["resync"] = state.get("creator_canvas_resync", 0)
+        data["focusImage"] = state.pop("creator_image_focus", None)
+        data["panelImage"] = state.get("creator_active_layer")
         creator_component.component()(key=key, data=data, on_drag_change=lambda: _canvas_drag(key))
     except (OSError, RuntimeError, ValueError, StreamlitAPIException):
         st.warning("Canvas unavailable. Use the position sliders.")
@@ -122,8 +174,7 @@ def _edit_caption(caption_id, field):
     errors = dict(st.session_state.get("creator_errors", {}))
     _invalidate_render()
     try:
-        st.session_state.creator_draft = st.session_state.creator_draft.update_caption(
-            caption_id, **{field: value})
+        _commit(st.session_state.creator_draft.update_caption(caption_id, **{field: value}))
         errors.pop(key, None)
     except CreatorError as error:
         errors[key] = f"Caption {caption_id}: {error}"
@@ -132,14 +183,14 @@ def _edit_caption(caption_id, field):
 
 def _add_caption():
     try:
-        st.session_state.creator_draft = st.session_state.creator_draft.add_caption()
+        _commit(st.session_state.creator_draft.add_caption())
         _invalidate_render()
     except CreatorError as error:
         st.session_state.creator_notice = str(error)
 
 
 def _remove_caption(caption_id):
-    st.session_state.creator_draft = st.session_state.creator_draft.remove_caption(caption_id)
+    _commit(st.session_state.creator_draft.remove_caption(caption_id))
     prefix = caption_key(caption_id, "")
     for key in list(st.session_state):
         if key.startswith(prefix):
@@ -162,6 +213,8 @@ def _accept_upload(uploaded):
     if digest == st.session_state.get("creator_source_digest"):
         return
     # Remove former output/widgets before accepting a replacement, even on failure.
+    st.session_state.pop("creator_history", None)
+    st.session_state.pop("creator_active_layer", None)
     st.session_state.pop("creator_fitted_tiles", None)
     _release_canvas()
     _invalidate_render()
@@ -215,10 +268,39 @@ def _add_image():
         _invalidate_render()
 
 
+def _move_image(layer_id, step):
+    _commit(st.session_state.creator_draft.move_image_layer(layer_id, step))
+
+
+def _pick_image(layer_id):
+    st.session_state.creator_active_layer = layer_id
+    st.session_state.creator_image_focus = layer_id
+
+
+def _duplicate_image(layer_id):
+    state = st.session_state
+    draft = state.creator_draft
+    if state.get("creator_image_pending") or len(draft.image_layers) >= MAX_IMAGE_LAYERS:
+        return
+    _commit(draft.duplicate_image_layer(layer_id))
+    state.creator_active_layer = draft.next_image_id
+    if draft.next_image_id in {layer.id for layer in state.creator_draft.visible_image_layers}:
+        state.creator_image_focus = draft.next_image_id
+
+
+def _set_image_visibility(layer_id, visible):
+    state = st.session_state
+    updated = state.creator_draft.update_image_layer(layer_id, visible=visible)
+    _commit(updated)
+    if not visible and "creator_fitted_tiles" in state:
+        # Pending uploads and validation errors can defer the next preview render.
+        state.creator_fitted_tiles.prune(updated.visible_image_layers)
+
+
 def _remove_image(layer_id):
     draft = st.session_state.creator_draft
     if any(layer.id == layer_id for layer in draft.image_layers):
-        st.session_state.creator_draft = draft.remove_image_layer(layer_id)
+        _commit(draft.remove_image_layer(layer_id))
     else:
         st.session_state.pop("creator_image_pending", None)
     prefix = image_key(layer_id, "")
@@ -245,7 +327,7 @@ def _edit_image(layer_id, field, source_key=None):
     errors = dict(st.session_state.get("creator_errors", {}))
     _invalidate_render()
     try:
-        st.session_state.creator_draft = st.session_state.creator_draft.update_image_layer(layer_id, **{field: value})
+        _commit(st.session_state.creator_draft.update_image_layer(layer_id, **{field: value}))
         if field != "fit":
             layer = next(layer for layer in st.session_state.creator_draft.image_layers if layer.id == layer_id)
             # Callbacks run before widgets are instantiated. Synchronize from the
@@ -255,7 +337,7 @@ def _edit_image(layer_id, field, source_key=None):
             st.session_state[image_key(layer_id, field + "_number")] = display
         errors.pop(key, None)
     except CreatorError as error:
-        errors[key] = f"Image {layer_id}: {error}"
+        errors[key] = str(error)
     st.session_state.creator_errors = errors
 
 
@@ -294,15 +376,18 @@ def _accept_image(uploaded, layer_id, pending):
     try:
         draft = st.session_state.creator_draft
         x, y = _new_image_position(draft)
-        st.session_state.creator_draft = (draft.add_image_layer(content, source_label=f"Image {layer_id}", x=x, y=y)
-            if pending else draft.replace_image_layer(layer_id, content))
+        if pending:
+            _commit(draft.add_image_layer(content, source_label=f"Image {layer_id}", x=x, y=y))
+        else:
+            _commit(draft.replace_image_layer(layer_id, content))
         errors.pop(error_key, None)
         st.session_state.creator_errors = errors
         if pending:
             st.session_state.pop("creator_image_pending", None)
+            st.session_state.creator_active_layer = layer_id
         st.rerun()
     except CreatorError as error:
-        errors[error_key] = f"Image {layer_id}: {error}"
+        errors[error_key] = str(error)
         st.session_state.creator_errors = errors
 
 
@@ -310,21 +395,24 @@ def _image_numeric_control(layer, field, label, minimum, maximum):
     slider_key = image_key(layer.id, field)
     number_key = image_key(layer.id, field + "_number")
     value = _image_display_value(layer, field)
-    st.session_state.setdefault(slider_key, value)
-    st.session_state.setdefault(number_key, value)
     step = 1 if field == "opacity" else 1.0
     slider_column, number_column = st.columns([3, 1], vertical_alignment="bottom")
     with slider_column:
-        st.slider(label, minimum, maximum, step=step, key=slider_key,
+        st.slider(label, minimum, maximum, value=value, step=step, key=slider_key,
                   on_change=_edit_image, args=(layer.id, field, slider_key))
     with number_column:
         st.number_input(label + " value", min_value=minimum, max_value=maximum,
-                        step=step, format="%d" if field == "opacity" else "%g",
+                        value=value, step=step, format="%d" if field == "opacity" else "%g",
                         key=number_key, label_visibility="collapsed",
                         on_change=_edit_image, args=(layer.id, field, number_key))
 
 
-def _image_controls(layer_id, layer=None):
+def _image_upload(layer_id, number):
+    return st.file_uploader(f"Upload image {number}", type=["png", "jpg", "jpeg", "webp"],
+                            key=image_key(layer_id, "upload"), on_change=_image_upload_changed, args=(layer_id,))
+
+
+def _image_controls(layer_id, index, layer=None):
     def options(field):
         key = image_key(layer_id, field)
         value = getattr(layer, field)
@@ -332,26 +420,38 @@ def _image_controls(layer_id, layer=None):
             value *= 100
         if field == "rotation":
             value = float(value)
-        st.session_state.setdefault(key, value)
-        return dict(key=key, on_change=_edit_image, args=(layer_id, field))
+        return dict(key=key, index=["contain", "cover"].index(value),
+                    on_change=_edit_image, args=(layer_id, field))
 
     # Key the panel as well as its widgets so removing a sibling cannot make the
     # browser reuse a positional panel for a different stable image ID.
-    with st.container(key=image_key(layer_id, "panel")), st.expander(f"Image {layer_id}", expanded=True):
-        uploaded = st.file_uploader(f"Upload image {layer_id}", type=["png", "jpg", "jpeg", "webp"],
-            key=image_key(layer_id, "upload"), on_change=_image_upload_changed, args=(layer_id,))
+    number = index + 1
+    with st.container(key=image_key(layer_id, "panel")):
+        uploaded = _image_upload(layer_id, number)
         _accept_image(uploaded, layer_id, pending=layer is None)
         if layer is not None:
-            st.image(BytesIO(layer.image_png), width=120, caption=f"Source for Image {layer_id}")
-            st.caption("Upload another file here to replace this image and keep its placement.")
+            actions = st.container(key="creator_layer_actions")
+            actions.button("Bring Forward", key=image_key(layer_id, "forward"),
+                           disabled=index == len(st.session_state.creator_draft.image_layers) - 1,
+                           on_click=_move_image, args=(layer_id, 1))
+            actions.button("Send Backward", key=image_key(layer_id, "backward"),
+                            disabled=index == 0, on_click=_move_image, args=(layer_id, -1))
+            actions.button("Duplicate", key=image_key(layer_id, "duplicate"),
+                      disabled=bool(st.session_state.get("creator_image_pending"))
+                      or len(st.session_state.creator_draft.image_layers) >= MAX_IMAGE_LAYERS,
+                      on_click=_duplicate_image, args=(layer_id,))
+            actions.button("Hide" if layer.visible else "Show", key=image_key(layer_id, "visibility"),
+                      on_click=_set_image_visibility, args=(layer_id, not layer.visible))
+            actions.button(f"Remove image {number}", key=image_key(layer_id, "remove"),
+                           on_click=_remove_image, args=(layer_id,))
             for field, label, low in (("x", "X position (%)", -100.0), ("y", "Y position (%)", -100.0),
                                       ("width", "Width (%)", 1.0), ("height", "Height (%)", 1.0)):
                 _image_numeric_control(layer, field, label, low, 100.0)
             st.selectbox("Fit mode", ["contain", "cover"], format_func=str.title, **options("fit"))
             _image_numeric_control(layer, "rotation", "Rotation (degrees)", -180.0, 180.0)
             _image_numeric_control(layer, "opacity", "Opacity (%)", 0, 100)
-        st.button(f"Remove image {layer_id}", key=image_key(layer_id, "remove"),
-                  on_click=_remove_image, args=(layer_id,))
+        else:
+            st.button("Cancel upload", key=image_key(layer_id, "remove"), on_click=_remove_image, args=(layer_id,))
 
 
 def render_creator():
@@ -382,6 +482,12 @@ def render_creator():
             st.caption(f"{draft.width} × {draft.height} pixels")
 
     with st.container(key="creator_editor"):
+        history = st.session_state.setdefault("creator_history", DraftHistory())
+        undo, redo = st.columns(2)
+        undo.button("Undo", key="creator_undo", disabled=not history.past,
+                    on_click=_restore, args=(False,))
+        redo.button("Redo", key="creator_redo", disabled=not history.future,
+                    on_click=_restore, args=(True,))
         canvas_mode = creator_component.available() and st.toggle(
             "Edit on canvas", key="creator_canvas_mode",
             help="Select an image and drag a white corner to resize about its center, or the gold "
@@ -397,10 +503,29 @@ def render_creator():
             st.button("Add image", key="creator_add_image", on_click=_add_image,
                       disabled=pending or len(draft.image_layers) >= MAX_IMAGE_LAYERS)
             st.caption(f"{len(draft.image_layers)} / {MAX_IMAGE_LAYERS} image layers")
-            for layer in draft.image_layers:
-                _image_controls(layer.id, layer)
+            ids = [layer.id for layer in draft.image_layers]
+            selected = st.session_state.get("creator_active_layer")
+            if selected not in ids:
+                selected = ids[0] if ids else None
+                st.session_state.creator_active_layer = selected
+            if ids:
+                selector = st.container(key="creator_layer_selector")
+                for index, layer in enumerate(draft.image_layers):
+                    label = f"Image {index + 1}" + ("" if layer.visible else " (hidden)")
+                    selector.button(label, key=image_key(layer.id, "pick"), disabled=pending,
+                                    type="primary" if layer.id == selected else "secondary",
+                                    on_click=_pick_image, args=(layer.id,))
             if pending:
-                _image_controls(draft.next_image_id)
+                _image_controls(draft.next_image_id, len(ids))
+            elif selected is not None:
+                index = ids.index(selected)
+                _image_controls(selected, index, draft.image_layers[index])
+            # Streamlit discards unmounted uploader state. Keep only these native
+            # widgets mounted so switching panels preserves each layer's file.
+            with st.container(key="creator_inactive_uploads"):
+                for index, layer in enumerate(draft.image_layers):
+                    if pending or layer.id != selected:
+                        _image_upload(layer.id, index + 1)
             st.subheader("Captions")
             st.caption("Position is the text box's top-left corner. Captions draw in the order shown. "
                        "The included font primarily supports Latin text.")
@@ -420,8 +545,11 @@ def render_creator():
             errors = st.session_state.get("creator_errors", {})
             if errors:
                 _invalidate_render()
-                for message in errors.values():
-                    st.error(message)
+                numbers = {image_key(id_, ""): i for i, id_ in
+                           enumerate(ids + ([draft.next_image_id] if pending else []), 1)}
+                for key, message in errors.items():
+                    number = next((n for prefix, n in numbers.items() if key.startswith(prefix)), None)
+                    st.error(f"Image {number}: {message}" if number else message)
                 return
             if pending:
                 return
@@ -439,10 +567,11 @@ def render_creator():
             result = st.session_state.creator_render
             if canvas_mode:
                 _show_canvas(draft)
-            st.image(BytesIO(result.png), use_container_width=True)
+            st.image(BytesIO(result.png), output_format="PNG", use_container_width=True)
             if result.overflow_caption_ids:
                 affected = ", ".join(f"Caption {cid}" for cid in result.overflow_caption_ids)
                 st.warning(f"Clipped text: {affected}. Adjust position, box width or font size. "
                            "Your selected font sizes have been kept.")
             st.download_button("Download PNG", data=result.png, file_name="meme.png",
-                               mime="image/png", key="creator_download_png")
+                               mime="image/png", key="creator_download_png",
+                               **({"on_click": "ignore"} if canvas_mode else {}))

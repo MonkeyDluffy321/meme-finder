@@ -33,6 +33,61 @@ class ImageLayerModelTests(unittest.TestCase):
     def setUp(self):
         self.draft = CreatorDraft.from_bytes(picture("gray", (200, 200)))
 
+    def test_duplicate_preserves_order_settings_and_bytes_without_validation(self):
+        draft = self.draft.add_image_layer(picture("blue"), x=.65, y=-.3, width=.35,
+                                           height=.4, fit="cover", rotation=23, opacity=71)
+        draft = draft.add_image_layer(picture("green"))
+        original, upper = draft.image_layers
+        with patch("utils.creator.validate_upload", side_effect=AssertionError("re-encoded PNG")):
+            result = draft.duplicate_image_layer(original.id)
+        self.assertEqual([layer.id for layer in result.image_layers], [1, 3, 2])
+        first, duplicate, last = result.image_layers
+        self.assertIs(first, original)
+        self.assertIs(last, upper)
+        self.assertIs(duplicate.image_png, original.image_png)
+        self.assertEqual((duplicate.x, duplicate.y), (.61, 0))
+        for field in ("digest", "width", "height", "fit", "rotation", "opacity"):
+            self.assertEqual(getattr(duplicate, field), getattr(original, field))
+        edited = result.update_image_layer(3, opacity=14).replace_image_layer(3, picture("red"))
+        self.assertIs(edited.image_layers[0], original)
+        self.assertEqual(edited.remove_image_layer(3).image_layers, draft.image_layers)
+        self.assertEqual(edited.next_image_id, 4)
+
+    def test_duplicate_limit(self):
+        draft = self.draft.add_image_layer(picture())
+        while len(draft.image_layers) < MAX_IMAGE_LAYERS:
+            draft = draft.duplicate_image_layer(1)
+        self.assertEqual(len({layer.id for layer in draft.image_layers}), MAX_IMAGE_LAYERS)
+        self.assertEqual(len({id(layer.image_png) for layer in draft.image_layers}), 1)
+        with self.assertRaises(CreatorError):
+            draft.duplicate_image_layer(1)
+
+    def test_hidden_overlay_skips_pixels_and_cache_but_keeps_its_stack_slot(self):
+        draft = self.draft.add_image_layer(picture("blue"))
+        top = draft.add_image_layer(picture("red"), rotation=15, opacity=82)
+        cache = FittedTileCache()
+        shown_png = render_draft(top, tile_cache=cache).png
+        shown_bytes = cache.retained_bytes
+        hidden = top.update_image_layer(2, visible=False)
+        with patch("utils.rendering.image_layer_tile", side_effect=AssertionError("unnecessary fit")):
+            hidden_png = render_draft(hidden, tile_cache=cache).png
+        self.assertEqual(hidden_png, export_png(draft))
+        self.assertEqual(hidden_png, export_png(hidden))
+        self.assertNotEqual(hidden_png, shown_png)
+        self.assertLess(cache.retained_bytes, shown_bytes)
+        self.assertGreater(cache.retained_bytes, 0)
+        self.assertEqual(hidden.update_image_layer(2, visible=True).image_layers, top.image_layers)
+        self.assertEqual(render_draft(hidden.update_image_layer(2, visible=True), tile_cache=cache).png, shown_png)
+        copied = hidden.duplicate_image_layer(2).move_image_layer(3, -1)
+        self.assertEqual([layer.id for layer in copied.image_layers], [1, 3, 2])
+        self.assertEqual(copied.visible_image_layers, draft.image_layers)
+        self.assertIs(copied.image_layers[1].image_png, top.image_layers[1].image_png)
+        shown_copy = copied.update_image_layer(3, visible=True)
+        self.assertFalse(shown_copy.image_layers[-1].visible)
+        self.assertNotEqual(export_png(shown_copy), hidden_png)
+        with self.assertRaises(CreatorError):
+            hidden.update_image_layer(2, visible=1)
+
     def test_default_add_update_remove_and_immutability(self):
         self.assertEqual(self.draft.image_layers, ())
         added = self.draft.add_image_layer(picture(), source_label="Image A")
@@ -44,6 +99,29 @@ class ImageLayerModelTests(unittest.TestCase):
         self.assertEqual(self.draft.image_layers, ())
         with self.assertRaises(FrozenInstanceError):
             updated.image_layers[0].opacity = 0
+
+    def test_move_crosses_one_neighbor_and_reuses_layers_and_fitted_tiles(self):
+        draft = self.draft
+        for color in ("blue", "green", "red"):
+            draft = draft.add_image_layer(picture(color), rotation=12, opacity=99)
+        layers = draft.image_layers
+        cache = FittedTileCache()
+        render_draft(draft, tile_cache=cache)
+        for step, expected in ((1, (2, 1, 3)), (1, (2, 3, 1)), (1, (2, 3, 1)),
+                               (-1, (2, 1, 3)), (-1, (1, 2, 3)), (-1, (1, 2, 3))):
+            before = draft
+            draft = before.move_image_layer(1, step)
+            self.assertEqual(tuple(layer.id for layer in draft.image_layers), expected)
+            self.assertEqual(draft.revision, before.revision + int(draft is not before))
+            if before.image_layers == draft.image_layers:
+                self.assertIs(draft, before)
+            for layer in draft.image_layers:
+                self.assertIs(layer, layers[layer.id - 1])
+            with patch("utils.rendering.image_layer_tile", side_effect=AssertionError("refitted layer")):
+                cached = render_draft(draft, tile_cache=cache).png
+            self.assertEqual(cached, export_png(draft))
+            pixel = pixels(draft).getpixel((45, 45))
+            self.assertEqual(pixel.index(max(pixel)), {1: 2, 3: 0}[expected[-1]])
 
     def test_stable_ids_independent_of_caption_ids_and_positions(self):
         draft = self.draft.add_image_layer(picture()).add_image_layer(picture("red"))

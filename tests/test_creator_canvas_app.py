@@ -41,6 +41,99 @@ class CanvasIntegrationTests(TestCase):
     def drag(self, app, kind, x, y, **changes):
         self.edit(app, kind, "drag", x=x, y=y, **changes)
 
+    def test_order_controls_scene_history_and_export(self):
+        app = self.app()
+        self.add(app)
+        for direction in ("forward", "backward"):
+            self.assertTrue(app.button(key=self.key(app, direction)).disabled)
+        self.add(app, "green")
+        app.toggle(key="creator_canvas_mode").set_value(True).run()
+        original = self.download.call_args.kwargs["data"]
+        token = self.scene["token"]
+        history = app.session_state["creator_history"]
+        depth = len(history.past)
+        for action, order, entries in ((self.key(app, "forward"), [2, 1], 1),
+                                       ("creator_undo", [1, 2], 0),
+                                       ("creator_redo", [2, 1], 1),
+                                       (self.key(app, "backward"), [1, 2], 2)):
+            app.button(key=self.key(app, "pick", 1)).click().run()
+            app.button(key=action).click().run()
+            self.assertFalse(app.exception)
+            self.assertEqual(self.scene["token"], token)
+            self.assertEqual([(o["kind"], o["id"]) for o in self.scene["objects"]],
+                             [("image", i) for i in order] + [("caption", 1)])
+            for direction, layer_id in (("forward", order[-1]), ("backward", order[0])):
+                app.button(key=self.key(app, "pick", layer_id)).click().run()
+                self.assertTrue(app.button(key=self.key(app, direction, layer_id)).disabled)
+            self.assertEqual(len(history.past), depth + entries)
+            self.assertEqual(self.download.call_args.kwargs["data"] == original, order == [1, 2])
+
+    def test_canvas_selection_switches_shared_panel_without_editing(self):
+        app = self.app()
+        self.add(app)
+        self.add(app, "green")
+        app.toggle(key="creator_canvas_mode").set_value(True).run()
+        draft = app.session_state["creator_draft"]
+        depth = len(app.session_state["creator_history"].past)
+        self.edit(app, "image", "select", id=1)
+        self.assertEqual(self.scene["panelImage"], 1)
+        self.assertEqual([w.key for w in app.number_input if w.key.endswith("_x_number")],
+                         [self.key(app, "x_number", 1)])
+        self.assertEqual(app.session_state["creator_draft"].revision, draft.revision)
+        self.assertEqual(len(app.session_state["creator_history"].past), depth)
+        app.button(key=self.key(app, "remove", 1)).click().run()
+        self.assertEqual(app.button(key=self.key(app, "pick", 2)).label, "Image 1")
+        self.assertEqual(app.slider(key=self.key(app, "x", 2)).value, 18)
+
+    def test_duplicate_focus_sliders_export_and_history(self):
+        app = self.app()
+        self.add(app)
+        app.toggle(key="creator_canvas_mode").set_value(True).run()
+        before = self.download.call_args.kwargs["data"]
+        history = app.session_state["creator_history"]
+        depth = len(history.past)
+        app.button(key=self.key(app, "duplicate")).click().run()
+        self.assertFalse(app.exception)
+        self.assertEqual(self.scene["focusImage"], 2)
+        self.assertEqual([o["id"] for o in self.scene["objects"] if o["kind"] == "image"], [1, 2])
+        self.assertEqual(app.slider(key=self.key(app, "x", 2)).value, 14)
+        self.assertEqual(app.number_input(key=self.key(app, "y_number", 2)).value, 14)
+        self.assertEqual(len(history.past), depth + 1)
+        after = self.download.call_args.kwargs["data"]
+        self.assertNotEqual(after, before)
+        self.assertEqual(after, app.session_state["creator_render"].png)
+        app.button(key="creator_undo").click().run()
+        self.assertEqual(self.download.call_args.kwargs["data"], before)
+        self.assertEqual(len(history.past), depth)
+        app.button(key="creator_redo").click().run()
+        self.assertEqual(self.scene["focusImage"], 2)
+        self.assertEqual(self.download.call_args.kwargs["data"], after)
+        self.assertEqual(len(history.past), depth + 1)
+
+    def test_visibility_scene_export_history_and_hidden_gestures(self):
+        app = self.app()
+        self.add(app)
+        lower_png = self.download.call_args.kwargs["data"]
+        self.add(app, "red")
+        app.toggle(key="creator_canvas_mode").set_value(True).run()
+        both_png = self.download.call_args.kwargs["data"]
+        depth = len(app.session_state["creator_history"].past)
+        for action, visible in (("visibility", False), ("creator_undo", True),
+                                ("creator_redo", False), ("visibility", True)):
+            key = self.key(app, action, 2) if action == "visibility" else action
+            app.button(key=key).click().run()
+            self.assertFalse(app.exception)
+            self.assertEqual([o["id"] for o in self.scene["objects"] if o["kind"] == "image"],
+                             [1, 2] if visible else [1])
+            png = both_png if visible else lower_png
+            self.assertEqual(self.download.call_args.kwargs["data"], png)
+            self.assertEqual(app.session_state["creator_render"].png, png)
+            self.assertEqual(app.button(key=self.key(app, "visibility", 2)).label, "Hide" if visible else "Show")
+            if not visible:
+                self.drag(app, "image", .7, .7, id=2)
+                self.assertEqual(len(app.session_state["creator_history"].past), depth + 1)
+        self.assertEqual(len(app.session_state["creator_history"].past), depth + 2)
+
     def test_transforms_match_slider_exports(self):
         app = self.app()
         self.add(app)
@@ -93,6 +186,29 @@ class CanvasIntegrationTests(TestCase):
                 self.assertEqual(self.download.call_args.kwargs["data"], expected)
                 if kind == "image":
                     self.assertEqual(app.number_input(key=key + "_number").value, 35)
+
+    def test_history_restores_canvas_controls_and_rejects_stale_release(self):
+        app = self.app()
+        self.add(app)
+        app.toggle(key="creator_canvas_mode").set_value(True).run()
+        before = self.download.call_args.kwargs["data"]
+        self.drag(app, "image", 0.5, 0.4)
+        after = self.download.call_args.kwargs["data"]
+        self.assertNotEqual(before, after)
+        self.drag(app, "image", 0.5, 0.4)
+        app.button(key="test_release").click().run()
+        old_token = self.scene["token"]
+        app.button(key="creator_undo").click().run()
+        self.assertNotEqual(self.scene["token"], old_token)
+        self.assertEqual(self.download.call_args.kwargs["data"], before)
+        self.assertEqual(app.slider(key=self.key(app, "x")).value, 10)
+        self.drag(app, "image", 0.9, 0.8, draft_token=old_token)
+        self.assertEqual(self.scene["objects"][0]["x"], 0.1)
+        app.button(key="creator_redo").click().run()
+        self.assertEqual(self.scene["objects"][0]["x"], 0.5)
+        self.assertEqual(app.number_input(key=self.key(app, "x_number")).value, 50)
+        self.assertEqual(self.download.call_args.kwargs["data"], after)
+        self.assertFalse(app.exception)
 
     def test_replay_replacement_navigation_and_fallback(self):
         app = self.app()

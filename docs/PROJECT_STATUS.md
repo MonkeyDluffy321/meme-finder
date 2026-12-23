@@ -1,6 +1,63 @@
 # Meme Finder — Project Status
 
-Last updated: 20 December 2026
+Last updated: 22 December 2026
+
+## Creator V2.1 feature-branch checkpoint — 23 December 2026
+
+Branch: `feature/creator-v2-1-history-layers`. V2.1 implements Undo/Redo,
+Bring Forward/Send Backward, duplication and visibility. Layer actions preserve
+stable IDs and history. The shared editing panel follows direct canvas
+selection. Sequential display numbering does not change IDs or widget keys.
+The preview stays sticky on desktop and appears before controls on narrow
+screens. Forgot Password is recorded as a future account-recovery milestone.
+
+The geometry reset to slider minima was reproduced in Chrome. Streamlit
+remounted the shared sliders using their minimum defaults. Explicit model-based
+widget defaults fixed the issue. Repeated switching and slider edits passed in
+focused AppTests and in desktop and emulated-touch browser checks. The full
+Python suite passed **689 tests and 1,468 subtests** with no failures. Manual
+verification and the full desktop browser suite passed.
+
+The full mobile browser suite passed visibility, ordering, duplication,
+selection, history and their PNG checks, then failed the resize assertion at
+`tests/creator_undo_redo_browser.mjs:421`. Dimensions stayed at 30%, 30%
+instead of 40%, 25%. The cause is unconfirmed and later touch scenarios did not
+run. A prior standalone duplicate-drag probe passed at 34%, 34% with the
+original unchanged and the export matching the preview, so the intermittent
+stutter remains open. Streamlit still reports widget state/default and
+deprecated `use_container_width` warnings.
+
+Resume by diagnosing the mobile resize failure before changing code. Recheck
+the subsequent touch scenarios, then review drag stutter and Streamlit
+warnings. Keep V2.1 labeled a feature-branch checkpoint until those checks
+finish. No Stage 5 or later feature work is recorded here.
+
+Future account roadmap: Forgot Password (account recovery).
+
+## Creator V2.1 Stage 3 — image layer duplication
+
+Desktop mouse and emulated mobile touch passed the duplication suite sequentially
+in one isolated Chrome session. Both verified automatic selection, independent
+editing and deletion, the eight-image limit, Undo/Redo, and recovery below the
+limit. All 34 downloaded PNGs matched their previews. The minimum sampled
+available RAM was 768 MiB.
+
+## Creator V2.1 Stage 2 — image layer ordering
+
+Bring Forward and Send Backward in each image panel move that image one place
+within the stack. The first panel is the backmost image. The base stays below
+the image stack and captions stay above it. Undo and Redo restore the order.
+
+Desktop mouse and emulated mobile touch passed the Stage 2 browser suite in
+one isolated Chrome session. Both verified overlapping pixels, selection,
+boundary buttons, Bring Forward, Send Backward, Undo and Redo. All 28 PNG
+downloads matched their previews byte for byte with the 400×300 fixture.
+Minimum sampled available RAM was 1,050 MiB.
+
+Creator exports the full normalized draft, up to 1600 pixels per side. The
+installed Streamlit version serves a resized preview for widths above 1460
+pixels (for example, 1600×800 becomes 1460×730). The preview stays PNG and
+uses the same layer order, but its dimensions and bytes can differ from export.
 
 ## Creator V2.0.4 checkpoint — 20 December 2026
 

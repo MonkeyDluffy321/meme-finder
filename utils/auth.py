@@ -122,6 +122,7 @@ def authenticate(state, email, password, *, signup=False):
         if not user.id:
             raise ValueError("Missing identity")
         account = Account(client, session, user.id, user.email or "")
+        state.pop("creator_history", None)
         state[ACCOUNT_KEY] = account
     except Exception as error:
         messages = {

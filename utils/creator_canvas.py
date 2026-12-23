@@ -54,7 +54,7 @@ class CanvasEditor:
         if event["kind"] == "caption":
             objects, update, minimum = self.draft.captions, self.draft.update_caption, 0
         elif event["kind"] == "image":
-            objects, update, minimum = self.draft.image_layers, self.draft.update_image_layer, -1
+            objects, update, minimum = self.draft.visible_image_layers, self.draft.update_image_layer, -1
         else:
             raise CreatorError("Expected a caption or image.")
 

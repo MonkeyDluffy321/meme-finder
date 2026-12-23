@@ -35,7 +35,7 @@ class ImageUploadIsolationTests(unittest.TestCase):
         self.assertFalse(self.app.exception)
 
     def uploader(self, layer_id):
-        return next(widget for widget in self.app.file_uploader if widget.label == f"Upload image {layer_id}")
+        return next(widget for widget in self.app.file_uploader if widget.key.endswith(f"_{layer_id}_upload"))
 
     def layers(self):
         return {layer.id: layer for layer in self.app.session_state["creator_draft"].image_layers}
@@ -65,6 +65,7 @@ class ImageUploadIsolationTests(unittest.TestCase):
         self.assertEqual(self.layers()[2].image_png, ImageLayer(2, picture("green")).image_png)
         self.assertEqual((self.layers()[2].x, self.layers()[2].rotation), (0.5, 30))
         second = self.layers()[2]
+        next(button for button in app.button if button.key and button.key.endswith("_1_pick")).click().run()
         next(button for button in app.button if button.label == "Remove image 1").click().run()
         self.assertEqual(self.layers(), {2: second})
         self.assertEqual(self.uploader(2).key, second_key)
@@ -72,6 +73,9 @@ class ImageUploadIsolationTests(unittest.TestCase):
         self.assertEqual(self.control(2, "x").value, 50.0)
         self.assertEqual(self.control(2, "rotation").value, 30.0)
         self.assertFalse(app.exception)
+        self.uploader(2).set_value(("bad.png", b"invalid", "image/png")).run()
+        self.assertTrue(app.error[0].value.startswith("Image 1:"))
+        self.assertEqual(self.layers()[2], second)
         for guard in self.guards:
             guard.assert_not_called()
 
@@ -98,8 +102,8 @@ class ImageUploadIsolationTests(unittest.TestCase):
         self.uploader(2).clear().run()
         self.assertEqual(self.layers(), {1: first})
         app.button(key="creator_add_image").click().run()
-        self.assertEqual([widget.label for widget in app.file_uploader],
-                         ["Creator image", "Upload image 1", "Upload image 3"])
+        self.assertCountEqual([widget.label for widget in app.file_uploader],
+                              ["Creator image", "Upload image 1", "Upload image 2"])
         self.uploader(3).set_value(("image.png", picture("green"), "image/png")).run()
         self.assertEqual(self.layers()[1], first)
         self.assertEqual(set(self.layers()), {1, 3})
