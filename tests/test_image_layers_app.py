@@ -38,6 +38,78 @@ class ImageLayerAppTests(unittest.TestCase):
         self.assertEqual(self.download.call_args.kwargs["data"], result.png)
         self.assertTrue(any(c.value == "1 / 8 image layers" for c in app.caption))
 
+    def test_shared_panel_remount_defaults_and_repeated_slider_edits(self):
+        app = self.app()
+        self.add(app)
+        self.add(app, "green")
+        expected = {1: [10., 10., 30., 30.], 2: [18., 18., 30., 30.]}
+        fields = ("x", "y", "width", "height")
+        original_bytes = {layer.id: layer.image_png for layer in app.session_state["creator_draft"].image_layers}
+        for _ in range(3):
+            for layer_id, values in expected.items():
+                app.button(key=self.key(app, "pick", layer_id)).click().run()
+                for field, value in zip(fields, values):
+                    slider = app.slider(key=self.key(app, field, layer_id))
+                    self.assertEqual(list(slider.proto.default), [value])
+                    self.assertEqual(slider.value, value)
+                    self.assertEqual(app.number_input(key=self.key(app, field + "_number", layer_id)).value, value)
+                values[0] += 1
+                app.slider(key=self.key(app, "x", layer_id)).set_value(values[0]).run()
+                for layer in app.session_state["creator_draft"].image_layers:
+                    self.assertEqual([round(getattr(layer, field) * 100, 10) for field in fields], expected[layer.id])
+                    self.assertIs(layer.image_png, original_bytes[layer.id])
+                self.assertFalse(app.exception)
+        app.button(key="creator_undo").click().run()
+        expected[2][0] -= 1
+        self.assertAlmostEqual(app.session_state["creator_draft"].image_layers[1].x * 100, expected[2][0])
+        app.button(key="creator_redo").click().run()
+        self.assertAlmostEqual(app.session_state["creator_draft"].image_layers[1].x * 100, expected[2][0] + 1)
+
+    def test_history_without_canvas(self):
+        with patch("utils.creator_component.available", return_value=False):
+            app = self.app()
+            self.assertTrue(app.button(key="creator_undo").disabled)
+            self.assertTrue(app.button(key="creator_redo").disabled)
+            self.add(app)
+            original = app.session_state["creator_render"].png
+            self.files[self.key(app, "upload")] = creator_tests.upload("green")
+            app.run()
+            app.button(key="creator_undo").click().run()
+            self.assertEqual(self.download.call_args.kwargs["data"], original)
+            app.button(key="creator_undo").click().run()
+            self.assertFalse(app.session_state["creator_draft"].image_layers)
+            app.button(key="creator_redo").click().run()
+            self.assertEqual(self.download.call_args.kwargs["data"], original)
+            app.text_area(key="creator_caption_0_1_text").set_value("new branch").run()
+            self.assertTrue(app.button(key="creator_redo").disabled)
+            app.button(key=self.key(app, "remove")).click().run()
+            app.button(key="creator_undo").click().run()
+            self.assertEqual(len(app.session_state["creator_draft"].image_layers), 1)
+            app.button(key="creator_undo").click().run()
+            self.assertEqual(app.text_area(key="creator_caption_0_1_text").value, "")
+            self.assertEqual(self.download.call_args.kwargs["data"], original)
+            self.assertFalse(app.exception)
+
+    def test_slider_only_reorder_and_boundary_preserve_redo(self):
+        with patch("utils.creator_component.available", return_value=False):
+            app = self.app()
+            self.add(app)
+            self.add(app, "green")
+            app.button(key=self.key(app, "pick", 1)).click().run()
+            app.slider(key=self.key(app, "rotation")).set_value(42.0).run()
+            app.button(key=self.key(app, "forward")).click().run()
+            app.button(key="creator_undo").click().run()
+            self.assertEqual(app.slider(key=self.key(app, "rotation")).value, 42)
+            draft = app.session_state["creator_draft"]
+            history = app.session_state["creator_history"]
+            depth = len(history.past)
+            self.assertIs(history.record(draft, draft.move_image_layer(1, -1)), draft)
+            self.assertEqual(len(history.past), depth)
+            app.button(key="creator_redo").click().run()
+            self.assertEqual([layer.id for layer in app.session_state["creator_draft"].image_layers], [2, 1])
+            self.assertEqual(app.number_input(key=self.key(app, "rotation_number")).value, 42)
+            self.assertFalse(app.exception)
+
     def test_edit_every_image_control(self):
         app = self.app()
         self.add(app)
@@ -138,6 +210,7 @@ class ImageLayerAppTests(unittest.TestCase):
         app = self.app()
         self.add(app)
         self.add(app, "green")
+        app.button(key=self.key(app, "pick", 1)).click().run()
         app.button(key=self.key(app, "remove", 1)).click().run()
         self.assertEqual([l.id for l in app.session_state["creator_draft"].image_layers], [2])
         self.add(app)
@@ -152,7 +225,12 @@ class ImageLayerAppTests(unittest.TestCase):
         app.button(key=self.key(app, "remove")).click().run()
         for _ in range(8):
             self.add(app)
+        app.button(key=self.key(app, "pick", 1)).click().run()
+        app.button(key=self.key(app, "visibility")).click().run()
         self.assertTrue(app.button(key="creator_add_image").disabled)
+        for layer in app.session_state["creator_draft"].image_layers:
+            app.button(key=self.key(app, "pick", layer.id)).click().run()
+            self.assertTrue(app.button(key=self.key(app, "duplicate", layer.id)).disabled)
 
     def test_replacement_preserves_placement_and_changes_export(self):
         app = self.app()
@@ -237,6 +315,7 @@ class ImageLayerAppTests(unittest.TestCase):
             else:
                 logout(state)
             self.assertNotIn("creator_draft", state)
+            self.assertNotIn("creator_history", state)
             self.assertNotIn("creator_render", state)
             self.assertNotIn("v3_text", state)
             self.assertEqual(state["creator_generation"], 1)

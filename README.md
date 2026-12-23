@@ -1,5 +1,26 @@
 # Meme Finder
 
+## Creator V2.1 feature-branch checkpoint — 23 December 2026
+
+On `feature/creator-v2-1-history-layers`, Creator supports bounded Undo/Redo,
+image ordering, duplication and visibility. A shared editing panel follows direct
+canvas selection, layer controls use sequential display numbers while internal
+IDs stay stable, and the preview remains accessible while editing. Geometry
+controls now initialize from saved layer values. A reset to slider minima was
+reproduced in Chrome and fixed, then verified by repeated layer switching and
+slider edits on desktop and emulated touch.
+
+The Python suite passed **689 tests and 1,468 subtests**. Manual checks and the
+full desktop browser suite passed. Shared-panel desktop and emulated-touch
+checks passed. In the full mobile browser suite, image resizing remained at
+30% × 30% instead of reaching 40% × 25% at
+`tests/creator_undo_redo_browser.mjs:421`. The cause is unconfirmed, and later
+touch scenarios did not run. Intermittent canvas drag stutter and Streamlit
+widget/deprecation warnings remain under investigation. Treat V2.1 as a
+feature-branch checkpoint, not a fully verified release. Resume by investigating
+the mobile resize failure, then rerun the remaining touch scenarios. Forgot
+Password is a future account-recovery milestone.
+
 ## Creator V2.0.4 checkpoint — 20 December 2026
 
 Enable **Edit on canvas** to drag captions and images, resize or rotate images,

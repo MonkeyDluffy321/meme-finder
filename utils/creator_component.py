@@ -37,12 +37,13 @@ def scene(editor, cache):
     draft = editor.draft
     size = draft.width, draft.height
     objects = []
+    numbers = {layer.id: i for i, layer in enumerate(draft.image_layers, 1)}
     live = set()
-    for kind, items in (("image", draft.image_layers), ("caption", draft.captions)):
+    for kind, items in (("image", draft.visible_image_layers), ("caption", draft.captions)):
         for item in items:
             slot = f"{kind}.{item.id}"
             if kind == "image":
-                objects.append(dict(kind=kind, id=item.id, x=item.x, y=item.y,
+                objects.append(dict(kind=kind, id=item.id, number=numbers[item.id], x=item.x, y=item.y,
                                     width=max(1, int(item.width * size[0])),
                                     height=max(1, int(item.height * size[1])), rotation=item.rotation,
                                     fit=item.fit, opacity=item.opacity, url=_url(item.image_png, slot)))

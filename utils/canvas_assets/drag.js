@@ -20,6 +20,13 @@ export default function render({ parentElement, data, setTriggerValue }) {
     layer.getCanvas().setPixelRatio(1);
     const controls = new K.Group();
     const nodes = [];
+    const order = data.objects.filter(item => item.kind === "image").map(item => item.id);
+    const previous = parentElement.creatorSelection;
+    const keepSelection = previous?.token === data.token &&
+        (previous.revision === data.revision || (previous.order.length === order.length &&
+            order.every(id => previous.order.includes(id)) && order.some((id, i) => id !== previous.order[i])));
+    const selection = {token: data.token, revision: data.revision, order, target: "", locked: false};
+    parentElement.creatorSelection = selection;
     let active = true, pending = false, selected;
     let touch = false, interrupted = false, pointerId = null;
     const listeners = new AbortController();
@@ -57,6 +64,16 @@ export default function render({ parentElement, data, setTriggerValue }) {
         }
         interrupted = false;
         pointerId = event.pointerId;
+        if (selection.locked) {
+            stage.setPointersPositions(event);
+            // Keep the locked target reachable in an overlap. A press outside
+            // that target and its handles may select another visible object.
+            if (!stage.getIntersection(stage.getPointerPosition())) {
+                picker.value = "";
+                applyPicker();
+                layer.drawHit();
+            }
+        }
         const useTouch = event.pointerType === "touch";
         if (touch !== useTouch) {
             touch = useTouch;
@@ -198,6 +215,7 @@ export default function render({ parentElement, data, setTriggerValue }) {
     }
 
     function select(node) {
+        selection.target = node ? node.item.kind + node.item.id : "";
         if (selected === node) return;
         selected = node;
         controls.destroyChildren();
@@ -213,6 +231,11 @@ export default function render({ parentElement, data, setTriggerValue }) {
     }
 
     bitmap(layer, data.base, { width: data.width, height: data.height });
+    function openImagePanel(item) {
+        if (item?.kind === "image" && item.id !== data.panelImage && !pending && !interrupted)
+            setTriggerValue("drag", {operation:"select", id:item.id, draft_token:data.token,
+                expected_revision:data.revision});
+    }
     for (const item of data.objects) {
         const image = item.kind === "image";
         const ox = image ? item.width/2 : 0, oy = image ? item.height/2 : 0;
@@ -231,8 +254,13 @@ export default function render({ parentElement, data, setTriggerValue }) {
         group.add(box);
         const node = { item, group, box, sprite, startX, startY };
         nodes.push(node);
-        picker.add(new Option(item.kind + " " + item.id, item.kind + item.id));
-        group.on("pointerdown dragstart", () => select(node));
+        picker.add(new Option(item.kind + " " + (item.number ?? item.id), item.kind + item.id));
+        group.on("pointerdown dragstart", () => {
+            picker.value = item.kind + item.id;
+            select(node);
+        });
+        // A completed click selects without interrupting a drag with a rerun.
+        group.on("click tap", () => openImagePanel(item));
         group.on("dragmove", positionHandles);
         group.on("dragend", () => {
             const low = image ? -1 : 0;
@@ -243,13 +271,31 @@ export default function render({ parentElement, data, setTriggerValue }) {
         });
     }
     layer.add(controls);
-    picker.onchange = () => {
+    function applyPicker() {
+        selection.locked = Boolean(picker.value);
         for (const { group, item } of nodes) group.listening(!picker.value || picker.value === item.kind + item.id);
         select(nodes.find(({ item }) => picker.value === item.kind + item.id));
+    }
+    picker.onchange = () => {
+        applyPicker();
+        openImagePanel(selected?.item);
     };
+    if (data.focusImage != null && order.includes(data.focusImage)) {
+        picker.value = "image" + data.focusImage;
+        select(nodes.find(({item}) => picker.value === item.kind + item.id));
+    } else if (keepSelection && previous.target) {
+        if (previous.locked) {
+            picker.value = previous.target;
+            applyPicker();
+        } else {
+            picker.value = previous.target;
+            select(nodes.find(({item}) => item.kind + item.id === previous.target));
+        }
+    }
     function resize() {
         const width = Math.max(1, Math.min(data.width, host.clientWidth));
         const scale = width / data.width;
+        if (stage.width() === width && stage.scaleX() === scale) return;
         stage.size({ width, height: data.height * scale });
         stage.scale({ x: scale, y: scale });
         positionHandles();

@@ -50,3 +50,18 @@
 .st-key-creator_editor, .st-key-creator_preview {min-width: 0; max-width: 100%;}
 .st-key-creator_preview img, .st-key-creator_source img {height: auto; max-width: 100%; object-fit: contain;}
 .st-key-creator_preview {border: 1px solid #293752; border-radius: 12px; padding: 1rem; background: #121C30;}
+.st-key-creator_inactive_uploads {display: none;}
+:is(.st-key-creator_layer_selector, .st-key-creator_layer_actions)[data-testid="stVerticalBlock"] {
+  flex-direction: row; flex-wrap: wrap; gap: .35rem;
+}
+:is(.st-key-creator_layer_selector, .st-key-creator_layer_actions) > [data-testid="stElementContainer"] {
+  width: auto; flex: 0 0 auto;
+}
+@media (min-width: 641px) {
+  .st-key-creator_editor [data-testid="stColumn"]:has(.st-key-creator_preview) {
+    position: sticky; top: 3.75rem; align-self: flex-start;
+  }
+}
+@media (max-width: 640px) {
+  .st-key-creator_editor [data-testid="stColumn"]:has(.st-key-creator_preview) {order: -1;}
+}

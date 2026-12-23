@@ -1,6 +1,26 @@
 # Meme Finder — Development Roadmap
 
-Last updated: 20 December 2026
+Last updated: 23 December 2026
+
+## Creator V2.1 feature-branch checkpoint
+
+Stages 1–4 are implemented on `feature/creator-v2-1-history-layers`:
+Undo/Redo, image ordering, duplication and visibility. The shared panel tracks
+direct canvas selection, uses sequential display numbering, and sits beside a
+sticky desktop preview. Geometry defaults now follow saved model values after
+panel remounts.
+
+The full Python suite passed 689 tests and 1,468 subtests. Manual verification,
+the full desktop browser suite, and shared-panel desktop and emulated-touch
+checks passed. Mobile browser verification still fails image resizing at
+`tests/creator_undo_redo_browser.mjs:421` (30%, 30% instead of 40%, 25%). Its
+cause is unknown and later touch scenarios did not run. Intermittent drag
+stutter and Streamlit warnings also remain open. V2.1 is a feature-branch
+checkpoint, not a fully verified release.
+
+Resume with a focused investigation of the mobile resize failure, then finish
+the touch browser scenarios. Review drag stutter and Streamlit warnings after
+those checks. Forgot Password (account recovery) remains a future milestone.
 
 ## Creator V2.0.4 checkpoint — 20 December 2026
 

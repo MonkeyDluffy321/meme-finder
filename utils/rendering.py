@@ -223,9 +223,10 @@ def render_draft(draft: CreatorDraft, *, tile_cache=None):
             source.load()
             canvas = Image.new("RGB", source.size)
             canvas.paste(source)
+        images = draft.visible_image_layers
         if tile_cache is not None:
-            tile_cache.prune(draft.image_layers)
-        for layer in draft.image_layers:
+            tile_cache.prune(images)
+        for layer in images:
             _draw_image_layer(canvas, layer, tile_cache)
         overflow = []
         for caption in draft.captions:

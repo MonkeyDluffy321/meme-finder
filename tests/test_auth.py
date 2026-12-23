@@ -30,7 +30,9 @@ class AuthTests(unittest.TestCase):
         self.assertNotIn(auth.ACCOUNT_KEY, self.state)
 
     def test_login_uses_provider_identity_and_keeps_search(self):
+        self.state["creator_history"] = object()
         auth.authenticate(self.state, " a@example.com ", "password")
+        self.assertNotIn("creator_history", self.state)
         account = auth.current_account(self.state)
         self.assertEqual(account.user_id, "user-a")
         self.assertEqual(account.email, "a@example.com")

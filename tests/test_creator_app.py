@@ -165,6 +165,7 @@ class CreatorAppTests(unittest.TestCase):
         self.assertNotIn("creator_render", app.session_state)
         self.assertNotIn("creator_render_key", app.session_state)
         self.assertNotIn("creator_fitted_tiles", app.session_state)
+        self.assertNotIn("creator_history", app.session_state)
         self.assertFalse(app.get("download_button"))
         self.assertFalse(any(key.startswith("creator_caption_") for key in app.session_state.filtered_state))
         self.assertEqual(self.uploader.call_args.kwargs["key"], "creator_upload_1")
@@ -195,6 +196,7 @@ class CreatorAppTests(unittest.TestCase):
         self.assertEqual(app.session_state["creator_render"].width, 200)
         self.assertNotEqual(app.session_state["creator_render"].png, previous)
         self.assertIsNot(app.session_state["creator_fitted_tiles"], previous_tiles)
+        self.assertTrue(app.button(key="creator_undo").disabled)
         self.assertFalse(app.exception)
 
     def test_invalid_upload_discards_former_preview_and_keeps_error_on_rerun(self):
